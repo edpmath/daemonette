@@ -47,6 +47,26 @@ namespace Daemonette {
 
         /**
          * Creates a directory and its parents if needed.
+         * The final directory is forced to mode 0700 so it can host the
+         * per-user control socket and other private runtime data.
+         */
+        public static bool ensure_private_directory (string path) {
+            int created = GLib.DirUtils.create_with_parents (path, 0700);
+            if (created != 0 && !GLib.FileUtils.test (path, GLib.FileTest.IS_DIR)) {
+                GLib.warning ("Could not create private directory %s", path);
+                return false;
+            }
+
+            if (GLib.FileUtils.chmod (path, 0700) != 0) {
+                GLib.warning ("Could not restrict permissions on private directory %s", path);
+                return false;
+            }
+
+            return true;
+        }
+
+        /**
+         * Creates a directory and its parents if needed.
          * Returns true when the directory already exists after the call.
          */
         public static bool ensure_directory (string path) {

@@ -37,6 +37,22 @@ core_sources = files(
 )
 
 # ------------------------------------------------------------------------------
+# IPC layer: JSON-RPC 2.0 over NDJSON on the per-user Unix control socket.
+# It depends on GIO Unix socket support but never on GTK.
+# ------------------------------------------------------------------------------
+ipc_deps = core_deps + [
+  dependency('gio-unix-2.0'),
+]
+
+ipc_sources = files(
+  'src/ipc/protocol.vala',
+  'src/ipc/framing.vala',
+  'src/ipc/json_line_connection.vala',
+  'src/ipc/server.vala',
+  'src/ipc/client.vala',
+)
+
+# ------------------------------------------------------------------------------
 # GUI layer: GTK widgets and the GTK-specific ANSI renderer.
 # ------------------------------------------------------------------------------
 gui_sources = files(
@@ -90,14 +106,14 @@ endif
 # ------------------------------------------------------------------------------
 if cli_enabled
   executable('daemonettectl',
-    core_sources + files('src/cli/main.vala'),
-    dependencies : core_deps,
+    core_sources + ipc_sources + files('src/cli/main.vala'),
+    dependencies : ipc_deps,
     c_args : [app_version_arg],
     install : false)
 
   executable('daemonette-daemon',
-    core_sources + files('src/daemon/main.vala'),
-    dependencies : core_deps,
+    core_sources + ipc_sources + files('src/daemon/main.vala'),
+    dependencies : ipc_deps,
     c_args : [app_version_arg],
     install : false)
 
@@ -130,6 +146,19 @@ core_test_exe = executable('daemonette-core-tests', core_test_sources,
   dependencies : core_deps)
 
 test('core', core_test_exe, is_parallel : false)
+
+ipc_test_sources = core_sources + ipc_sources + files(
+  'tests/support/test_utils.vala',
+  'tests/ipc/test_ipc_protocol.vala',
+  'tests/ipc/test_ipc_framing.vala',
+  'tests/ipc/test_ipc_server_client.vala',
+  'tests/ipc/runner.vala',
+)
+
+ipc_test_exe = executable('daemonette-ipc-tests', ipc_test_sources,
+  dependencies : ipc_deps)
+
+test('ipc', ipc_test_exe, is_parallel : false)
 
 if gui_enabled
   gui_test_sources = core_sources + gui_sources + files(

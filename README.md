@@ -214,11 +214,12 @@ Daemonette features a comprehensive unit test suite built on top of `GLib.Test`,
 - Subprocess lifecycle management, POSIX signal handling, and process group isolation (`PGID`).
 - Internationalization manager (`I18n`), system locale detection, dictionary lookups, and dynamic switching signals.
 - XDG path resolution for configuration, state, logs, and the control socket.
+- JSON-RPC message validation, NDJSON framing limits, Unix-socket permissions, request dispatch, event subscriptions, and client reconnection/resubscription.
 - GTK-free ANSI tokenization plus the GTK text renderer and 16-color palette.
 - Container-prefixed log filtering.
 
-Tests are split by layer: `core` runs headless with no GTK, while `gui` covers
-the GTK renderer and dialogs.
+Tests are split by layer: `core` and `ipc` run headless with no GTK, while
+`gui` covers the GTK renderer and dialogs.
 
 Run all tests:
 ```bash
@@ -226,7 +227,7 @@ make test
 # or with meson:
 meson test -C build --verbose
 
-# Headless core/CLI suite only:
+# Headless core/IPC/CLI suite only:
 make headless
 ```
 
