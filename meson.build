@@ -1,76 +1,146 @@
 project('daemonette', ['c', 'vala'],
   version : '1.4.3',
   default_options : ['warning_level=3'])
-dependencies = [
+
+gui_enabled = not get_option('gui').disabled()
+cli_enabled = not get_option('cli').disabled()
+
+if not gui_enabled and not cli_enabled
+  error('At least one of -Dgui or -Dcli must be enabled')
+endif
+
+# ------------------------------------------------------------------------------
+# Core layer: models, configuration, runtime, ANSI tokenizer, utilities.
+# This layer must never depend on GTK so it can run on headless hosts.
+# ------------------------------------------------------------------------------
+core_deps = [
     dependency('glib-2.0'),
     dependency('gobject-2.0'),
     dependency('gio-2.0'),
-    dependency('gtk+-3.0'),
-    dependency('ayatana-appindicator3-0.1'),
     dependency('json-glib-1.0'),
     dependency('gee-0.8'),
     meson.get_compiler('vala').find_library('posix')
 ]
 
 core_sources = files(
-  'src/models/service_definition.vala',
-  'src/models/app_settings.vala',
-  'src/core/i18n.vala',
-  'src/core/log_buffer.vala',
-  'src/core/service_manager.vala',
-  'src/core/docker_runner.vala',
-  'src/core/terminal_launcher.vala',
-  'src/core/process_runner.vala',
-  'src/core/resource_monitor.vala',
-  'src/core/ansi_parser.vala',
+  'src/core/models/service_definition.vala',
+  'src/core/models/app_settings.vala',
+  'src/core/config/service_manager.vala',
+  'src/core/runtime/log_buffer.vala',
+  'src/core/runtime/process_runner.vala',
+  'src/core/runtime/docker_runner.vala',
+  'src/core/runtime/resource_monitor.vala',
+  'src/core/runtime/log_filter.vala',
+  'src/core/ansi/ansi_tokenizer.vala',
+  'src/core/util/i18n.vala',
+  'src/core/util/paths.vala',
 )
 
-ui_sources = files(
-  'src/ui/tray_indicator.vala',
-  'src/ui/service_editor_dialog.vala',
-  'src/ui/log_viewer_window.vala',
+# ------------------------------------------------------------------------------
+# GUI layer: GTK widgets and the GTK-specific ANSI renderer.
+# ------------------------------------------------------------------------------
+gui_sources = files(
+  'src/gui/ansi_renderer.vala',
+  'src/gui/terminal_launcher.vala',
+  'src/gui/tray_indicator.vala',
+  'src/gui/service_editor_dialog.vala',
+  'src/gui/log_viewer_window.vala',
 )
 
-sources = core_sources + ui_sources + files('src/main.vala')
+app_version_arg = '-DAPP_VERSION="' + meson.project_version() + '"'
 
-exe = executable('daemonette', sources, dependencies : dependencies,
-  c_args : ['-DAPP_VERSION="' + meson.project_version() + '"'],
-  install : true)
+if gui_enabled
+  gui_deps = core_deps + [
+    dependency('gtk+-3.0'),
+    dependency('ayatana-appindicator3-0.1'),
+  ]
 
-install_data('data/io.github.edpmath.Daemonette.desktop',
-  install_dir : get_option('datadir') / 'applications')
+  executable('daemonette',
+    core_sources + gui_sources + files('src/gui/main.vala'),
+    dependencies : gui_deps,
+    c_args : [app_version_arg],
+    install : true)
 
-install_data('data/io.github.edpmath.Daemonette.metainfo.xml',
-  install_dir : get_option('datadir') / 'metainfo')
+  install_data('data/gui/io.github.edpmath.Daemonette.desktop',
+    install_dir : get_option('datadir') / 'applications')
 
-install_data('data/icons/hicolor/16x16/apps/daemonette.png',
-  install_dir : get_option('datadir') / 'icons/hicolor/16x16/apps')
-install_data('data/icons/hicolor/24x24/apps/daemonette.png',
-  install_dir : get_option('datadir') / 'icons/hicolor/24x24/apps')
-install_data('data/icons/hicolor/32x32/apps/daemonette.png',
-  install_dir : get_option('datadir') / 'icons/hicolor/32x32/apps')
-install_data('data/icons/hicolor/64x64/apps/daemonette.png',
-  install_dir : get_option('datadir') / 'icons/hicolor/64x64/apps')
-install_data('data/icons/hicolor/128x128/apps/daemonette.png',
-  install_dir : get_option('datadir') / 'icons/hicolor/128x128/apps')
-install_data('data/icons/hicolor/256x256/apps/daemonette.png',
-  install_dir : get_option('datadir') / 'icons/hicolor/256x256/apps')
-install_data('data/icons/hicolor/512x512/apps/daemonette.png',
-  install_dir : get_option('datadir') / 'icons/hicolor/512x512/apps')
+  install_data('data/gui/io.github.edpmath.Daemonette.metainfo.xml',
+    install_dir : get_option('datadir') / 'metainfo')
 
-test_sources = core_sources + ui_sources + files(
-  'tests/test_utils.vala',
-  'tests/test_models.vala',
-  'tests/test_i18n.vala',
-  'tests/test_log_buffer.vala',
-  'tests/test_service_manager.vala',
-  'tests/test_docker_runner.vala',
-  'tests/test_process_runner.vala',
-  'tests/test_ansi_parser.vala',
-  'tests/test_runner.vala',
+  install_data('data/gui/icons/hicolor/16x16/apps/daemonette.png',
+    install_dir : get_option('datadir') / 'icons/hicolor/16x16/apps')
+  install_data('data/gui/icons/hicolor/24x24/apps/daemonette.png',
+    install_dir : get_option('datadir') / 'icons/hicolor/24x24/apps')
+  install_data('data/gui/icons/hicolor/32x32/apps/daemonette.png',
+    install_dir : get_option('datadir') / 'icons/hicolor/32x32/apps')
+  install_data('data/gui/icons/hicolor/64x64/apps/daemonette.png',
+    install_dir : get_option('datadir') / 'icons/hicolor/64x64/apps')
+  install_data('data/gui/icons/hicolor/128x128/apps/daemonette.png',
+    install_dir : get_option('datadir') / 'icons/hicolor/128x128/apps')
+  install_data('data/gui/icons/hicolor/256x256/apps/daemonette.png',
+    install_dir : get_option('datadir') / 'icons/hicolor/256x256/apps')
+  install_data('data/gui/icons/hicolor/512x512/apps/daemonette.png',
+    install_dir : get_option('datadir') / 'icons/hicolor/512x512/apps')
+endif
+
+# ------------------------------------------------------------------------------
+# Daemon and CLI layers. These entry points are skeletons for DAE-11/DAE-3;
+# they already link only against core_deps so the build proves the CLI package
+# does not need GTK. Install rules will be enabled once they are functional.
+# ------------------------------------------------------------------------------
+if cli_enabled
+  executable('daemonettectl',
+    core_sources + files('src/cli/main.vala'),
+    dependencies : core_deps,
+    c_args : [app_version_arg],
+    install : false)
+
+  executable('daemonette-daemon',
+    core_sources + files('src/daemon/main.vala'),
+    dependencies : core_deps,
+    c_args : [app_version_arg],
+    install : false)
+
+  systemd_unit_conf = configuration_data()
+  systemd_unit_conf.set('BINDIR', get_option('prefix') / get_option('bindir'))
+  configure_file(
+    input : 'data/systemd/user/daemonette.service.in',
+    output : 'daemonette.service',
+    configuration : systemd_unit_conf)
+endif
+
+# ------------------------------------------------------------------------------
+# Tests are split by layer: core tests are headless, GUI tests need GTK.
+# ------------------------------------------------------------------------------
+core_test_sources = core_sources + files(
+  'tests/support/test_utils.vala',
+  'tests/core/test_models.vala',
+  'tests/core/test_i18n.vala',
+  'tests/core/test_paths.vala',
+  'tests/core/test_log_buffer.vala',
+  'tests/core/test_service_manager.vala',
+  'tests/core/test_docker_runner.vala',
+  'tests/core/test_process_runner.vala',
+  'tests/core/test_log_filter.vala',
+  'tests/core/test_ansi_tokenizer.vala',
+  'tests/core/runner.vala',
 )
 
-test_exe = executable('daemonette-tests', test_sources,
-  dependencies : dependencies)
+core_test_exe = executable('daemonette-core-tests', core_test_sources,
+  dependencies : core_deps)
 
-test('unit-tests', test_exe)
+test('core', core_test_exe, is_parallel : false)
+
+if gui_enabled
+  gui_test_sources = core_sources + gui_sources + files(
+    'tests/support/test_utils.vala',
+    'tests/gui/test_ansi_renderer.vala',
+    'tests/gui/test_service_editor_dialog.vala',
+    'tests/gui/runner.vala',
+  )
+
+  gui_test_exe = executable('daemonette-gui-tests', gui_test_sources,
+    dependencies : gui_deps)
+
+  test('gui', gui_test_exe, is_parallel : false)
+endif

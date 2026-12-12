@@ -25,13 +25,13 @@ cp "${BUILD_DIR}/daemonette" "${STAGING_DIR}/bin/"
 chmod 0755 "${STAGING_DIR}/bin/daemonette"
 
 mkdir -p "${STAGING_DIR}/share/applications"
-cp "${ROOT_DIR}/data/io.github.edpmath.Daemonette.desktop" "${STAGING_DIR}/share/applications/"
+cp "${ROOT_DIR}/data/gui/io.github.edpmath.Daemonette.desktop" "${STAGING_DIR}/share/applications/"
 
 mkdir -p "${STAGING_DIR}/share/metainfo"
-cp "${ROOT_DIR}/data/io.github.edpmath.Daemonette.metainfo.xml" "${STAGING_DIR}/share/metainfo/"
+cp "${ROOT_DIR}/data/gui/io.github.edpmath.Daemonette.metainfo.xml" "${STAGING_DIR}/share/metainfo/"
 
 mkdir -p "${STAGING_DIR}/share/icons/hicolor"
-cp -r "${ROOT_DIR}/data/icons/hicolor/"* "${STAGING_DIR}/share/icons/hicolor/"
+cp -r "${ROOT_DIR}/data/gui/icons/hicolor/"* "${STAGING_DIR}/share/icons/hicolor/"
 
 cp "${ROOT_DIR}/packaging/tarball/install.sh" "${STAGING_DIR}/"
 cp "${ROOT_DIR}/packaging/tarball/uninstall.sh" "${STAGING_DIR}/"

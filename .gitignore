@@ -4,6 +4,7 @@
 
 # --- Meson / Ninja Build Directories ---
 /build/
+/build-cli/
 /build-deb/
 /builddir/
 /_build/
@@ -36,7 +37,10 @@ compile_commands.json
 
 # In-tree project binaries (if built or copied directly to root)
 /daemonette
-/daemonette-tests
+/daemonettectl
+/daemonette-daemon
+/daemonette-core-tests
+/daemonette-gui-tests
 
 # --- Vala & GObject Generation Artifacts ---
 *.stamp

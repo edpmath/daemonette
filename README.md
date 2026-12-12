@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/GUI-GTK%2B_3.0-orange.svg" alt="GTK 3">
   <img src="https://img.shields.io/badge/tray-Ayatana_AppIndicator-purple.svg" alt="AppIndicator">
   <img src="https://img.shields.io/badge/build-Meson_%7C_Make-green.svg" alt="Build">
-  <img src="https://img.shields.io/badge/tests-41%2F41_passing-brightgreen.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-57%2F57_passing-brightgreen.svg" alt="Tests">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License">
 </p>
 
@@ -111,6 +111,9 @@ sudo pacman -S --needed \
     libgee
 ```
 
+The headless core/CLI build does not need GTK, AppIndicator, or a display. Only
+GLib/GIO, Json-GLib, and Gee development packages are required.
+
 ---
 
 ## 🛠️ Build & Installation
@@ -167,6 +170,20 @@ sudo ninja -C build install
 sudo ninja -C build uninstall
 ```
 
+To build and test only the headless core and CLI layers (no GTK dependency):
+
+```bash
+meson setup build-cli -Dgui=disabled
+ninja -C build-cli
+meson test -C build-cli --verbose
+
+# Or through make:
+make headless
+```
+
+The GUI, daemon, and CLI can also be selected independently at configure time
+with `-Dgui=enabled|disabled` and `-Dcli=enabled|disabled`.
+
 ---
 
 ## 🚀 Quick Start
@@ -196,13 +213,21 @@ Daemonette features a comprehensive unit test suite built on top of `GLib.Test`,
 - JSON configuration persistence and schema serialization (`services.json`).
 - Subprocess lifecycle management, POSIX signal handling, and process group isolation (`PGID`).
 - Internationalization manager (`I18n`), system locale detection, dictionary lookups, and dynamic switching signals.
-- ANSI escape sequence parser for terminal text formatting and 16/256-color palettes.
+- XDG path resolution for configuration, state, logs, and the control socket.
+- GTK-free ANSI tokenization plus the GTK text renderer and 16-color palette.
+- Container-prefixed log filtering.
+
+Tests are split by layer: `core` runs headless with no GTK, while `gui` covers
+the GTK renderer and dialogs.
 
 Run all tests:
 ```bash
 make test
 # or with meson:
 meson test -C build --verbose
+
+# Headless core/CLI suite only:
+make headless
 ```
 
 ---
@@ -220,37 +245,45 @@ daemonette/
 │       ├── tray-menu.png             # System tray AppIndicator menu
 │       └── service-dialog.png        # Service & variant configuration modal
 ├── src/
-│   ├── main.vala                     # Application entry point and Gtk.Application lifecycle
-│   ├── models/
-│   │   ├── service_definition.vala   # Service, variant, and process metric models
-│   │   └── app_settings.vala         # Application-level configuration settings
-│   ├── core/
-│   │   ├── i18n.vala                 # Internationalization manager (English/Spanish)
-│   │   ├── service_manager.vala      # JSON persistence and .env resolution
-│   │   ├── process_runner.vala       # POSIX process group runner (PGID), pipes & signals
-│   │   ├── resource_monitor.vala     # Linux /proc CPU & RSS memory telemetry sampler
-│   │   ├── log_buffer.vala           # Fixed-capacity circular log buffer
-│   │   ├── ansi_parser.vala          # ANSI escape code parser with GTK TextTag mapping
-│   │   └── terminal_launcher.vala    # Terminal emulator discovery and execution
-│   └── ui/
+│   ├── core/                         # GTK-free shared layer (daemon/CLI/GUI)
+│   │   ├── models/
+│   │   │   ├── service_definition.vala # Service, variant, and process metric models
+│   │   │   └── app_settings.vala       # Application-level configuration settings
+│   │   ├── config/
+│   │   │   └── service_manager.vala    # JSON persistence and .env resolution
+│   │   ├── runtime/
+│   │   │   ├── process_runner.vala     # POSIX process group runner (PGID), pipes & signals
+│   │   │   ├── resource_monitor.vala   # Linux /proc CPU & RSS memory telemetry sampler
+│   │   │   ├── docker_runner.vala      # Docker / Compose queries and stats
+│   │   │   ├── log_buffer.vala         # Fixed-capacity circular log buffer
+│   │   │   └── log_filter.vala         # Container-prefixed log filtering
+│   │   ├── ansi/
+│   │   │   └── ansi_tokenizer.vala     # Pure ANSI SGR tokenizer (no GTK)
+│   │   └── util/
+│   │       ├── i18n.vala               # Internationalization manager (English/Spanish)
+│   │       └── paths.vala              # XDG config/state/runtime/log paths
+│   ├── ipc/                          # JSON-RPC protocol, framing and client/server (DAE-10)
+│   ├── daemon/main.vala              # Per-user daemon entry point (DAE-11)
+│   ├── cli/main.vala                 # daemonettectl entry point (DAE-3)
+│   └── gui/                          # GTK layer
+│       ├── main.vala                 # Gtk.Application lifecycle
+│       ├── ansi_renderer.vala        # ANSI tokenizer → Gtk.TextBuffer text tags
+│       ├── terminal_launcher.vala    # Terminal emulator discovery and execution
 │       ├── tray_indicator.vala       # Ayatana AppIndicator dynamic menu manager
 │       ├── log_viewer_window.vala    # Dark-themed log viewer & telemetry dashboard
 │       └── service_editor_dialog.vala# Service and command variant editor dialog
 ├── tests/
-│   ├── test_runner.vala              # Test suite entry point
-│   ├── test_utils.vala               # Test helpers and temporary sandbox directories
-│   ├── test_models.vala              # Unit tests for domain models
-│   ├── test_i18n.vala                # Unit tests for i18n & dynamic language switching
-│   ├── test_log_buffer.vala          # Unit tests for LogRingBuffer
-│   ├── test_service_manager.vala     # Unit tests for JSON config & .env parsing
-│   ├── test_process_runner.vala      # Unit tests for process groups and signaling
-│   └── test_ansi_parser.vala         # Unit tests for ANSI parsing & color mapping
+│   ├── core/                         # Headless GLib tests (no GTK, no Xvfb)
+│   ├── gui/                          # GTK renderer and dialog tests
+│   └── support/test_utils.vala       # Shared test helpers and sandbox directories
 ├── data/
-│   ├── io.github.edpmath.Daemonette.desktop  # FreeDesktop desktop launcher
-│   ├── io.github.edpmath.Daemonette.metainfo.xml # AppStream catalog metadata
-│   └── icons/hicolor/                # Standard FreeDesktop icon hierarchy (16px to 512px)
+│   ├── gui/
+│   │   ├── io.github.edpmath.Daemonette.desktop     # FreeDesktop desktop launcher
+│   │   ├── io.github.edpmath.Daemonette.metainfo.xml# AppStream catalog metadata
+│   │   └── icons/hicolor/                           # Icon hierarchy (16px to 512px)
+│   └── systemd/user/daemonette.service.in           # Per-user systemd unit template
 ├── .github/
-│   └── workflows/ci.yml              # GitHub Actions CI workflow (build & tests)
+│   └── workflows/ci.yml              # Build, headless, and packaging CI jobs
 ├── packaging/
 │   ├── debian/                       # Debian/Ubuntu control, postinst & postrm scripts
 │   │   ├── control
@@ -265,8 +298,9 @@ daemonette/
 │   ├── build_deb.sh                  # Automated Debian package builder
 │   ├── build_tarball.sh              # Automated universal tarball builder
 │   └── mock_service.py               # Simulated multi-service workload generator
-├── Makefile                          # Development task runner (build, run, test, clean)
-├── meson.build                       # Meson build definitions and dependencies
+├── Makefile                          # Development task runner (build, test, headless)
+├── meson.build                       # Meson targets, layered dependencies and tests
+├── meson_options.txt                 # gui / cli feature options
 ├── LICENSE                           # MIT License
 ├── README.md                         # English documentation (primary)
 └── README.es.md                      # Spanish documentation

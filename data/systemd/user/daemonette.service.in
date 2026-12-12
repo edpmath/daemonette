@@ -1,0 +1,17 @@
+[Unit]
+Description=Daemonette per-user service supervisor
+Documentation=https://github.com/edpmath/daemonette
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=@BINDIR@/daemonette-daemon
+Restart=on-failure
+RestartSec=2
+RuntimeDirectory=daemonette
+RuntimeDirectoryMode=0700
+KillMode=control-group
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

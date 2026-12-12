@@ -1,0 +1,4 @@
+option('gui', type : 'feature', value : 'enabled',
+  description : 'Build the GTK GUI (daemonette)')
+option('cli', type : 'feature', value : 'enabled',
+  description : 'Build the headless daemon and CLI (daemonette-daemon, daemonettectl)')

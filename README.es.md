@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/GUI-GTK%2B_3.0-orange.svg" alt="GTK 3">
   <img src="https://img.shields.io/badge/bandeja-Ayatana_AppIndicator-purple.svg" alt="AppIndicator">
   <img src="https://img.shields.io/badge/compilación-Meson_%7C_Make-green.svg" alt="Build">
-  <img src="https://img.shields.io/badge/pruebas-41%2F41_pasando-brightgreen.svg" alt="Pruebas">
+  <img src="https://img.shields.io/badge/pruebas-57%2F57_pasando-brightgreen.svg" alt="Pruebas">
   <img src="https://img.shields.io/badge/licencia-MIT-blue.svg" alt="Licencia">
 </p>
 
@@ -111,6 +111,9 @@ sudo pacman -S --needed \
     libgee
 ```
 
+La compilación headless de core/CLI no necesita GTK, AppIndicator ni pantalla.
+Solo requiere los paquetes de desarrollo de GLib/GIO, Json-GLib y Gee.
+
 ---
 
 ## 🛠️ Compilación e Instalación
@@ -167,6 +170,20 @@ sudo ninja -C build install
 sudo ninja -C build uninstall
 ```
 
+Para compilar y probar solo las capas headless de core y CLI (sin GTK):
+
+```bash
+meson setup build-cli -Dgui=disabled
+ninja -C build-cli
+meson test -C build-cli --verbose
+
+# O mediante make:
+make headless
+```
+
+La GUI, el daemon y el CLI se pueden seleccionar de forma independiente al
+configurar con `-Dgui=enabled|disabled` y `-Dcli=enabled|disabled`.
+
 ---
 
 ## 🚀 Uso Rápido
@@ -196,13 +213,21 @@ El proyecto cuenta con una suite completa de pruebas unitarias implementadas sob
 - Serialización y persistencia de configuración JSON (`services.json`).
 - Ciclo de vida de subprocesos, señales y aislamiento de grupo de procesos (`PGID`).
 - Gestor de internacionalización (`I18n`), detección de locale del sistema, diccionarios y señales dinámicas.
-- Parseo de secuencias de escape ANSI para formato de texto en terminal.
+- Resolución de rutas XDG para configuración, estado, logs y socket de control.
+- Tokenización ANSI sin GTK y renderizado de etiquetas en el búfer de GTK.
+- Filtrado de líneas de log prefijadas por contenedor.
+
+Las pruebas están separadas por capa: `core` se ejecuta headless sin GTK,
+mientras que `gui` cubre el renderer GTK y los diálogos.
 
 Ejecutar pruebas:
 ```bash
 make test
 # o con meson:
 meson test -C build --verbose
+
+# Solo la suite headless de core/CLI:
+make headless
 ```
 
 ---
@@ -220,37 +245,45 @@ daemonette/
 │       ├── tray-menu.png             # Captura del menú de la bandeja
 │       └── service-dialog.png        # Captura del diálogo de configuración
 ├── src/
-│   ├── main.vala                     # Punto de entrada Gtk.Application y ciclo de vida
-│   ├── models/
-│   │   ├── service_definition.vala   # Modelos de servicios, variantes y métricas
-│   │   └── app_settings.vala         # Configuración global de la aplicación
-│   ├── core/
-│   │   ├── i18n.vala                 # Gestor de internacionalización (inglés/español)
-│   │   ├── service_manager.vala      # Persistencia JSON y parseo de .env
-│   │   ├── process_runner.vala       # Subprocesos POSIX (PGID), pipes y señales
-│   │   ├── resource_monitor.vala     # Lector de métricas RSS/CPU desde /proc
-│   │   ├── log_buffer.vala           # Buffer circular en memoria
-│   │   ├── ansi_parser.vala          # Parser ligero de códigos de escape ANSI
-│   │   └── terminal_launcher.vala    # Detección y lanzamiento de emuladores de terminal
-│   └── ui/
+│   ├── core/                         # Capa compartida sin GTK (daemon/CLI/GUI)
+│   │   ├── models/
+│   │   │   ├── service_definition.vala # Modelos de servicios, variantes y métricas
+│   │   │   └── app_settings.vala       # Configuración global de la aplicación
+│   │   ├── config/
+│   │   │   └── service_manager.vala    # Persistencia JSON y parseo de .env
+│   │   ├── runtime/
+│   │   │   ├── process_runner.vala     # Subprocesos POSIX (PGID), pipes y señales
+│   │   │   ├── resource_monitor.vala   # Lector de métricas RSS/CPU desde /proc
+│   │   │   ├── docker_runner.vala      # Consultas y estadísticas de Docker/Compose
+│   │   │   ├── log_buffer.vala         # Buffer circular en memoria
+│   │   │   └── log_filter.vala         # Filtrado de logs prefijados por contenedor
+│   │   ├── ansi/
+│   │   │   └── ansi_tokenizer.vala     # Tokenizador ANSI puro (sin GTK)
+│   │   └── util/
+│   │       ├── i18n.vala               # Gestor de internacionalización (inglés/español)
+│   │       └── paths.vala              # Rutas XDG de configuración/estado/runtime/logs
+│   ├── ipc/                          # Protocolo JSON-RPC, framing y cliente/servidor (DAE-10)
+│   ├── daemon/main.vala              # Punto de entrada del daemon de usuario (DAE-11)
+│   ├── cli/main.vala                 # Punto de entrada de daemonettectl (DAE-3)
+│   └── gui/                          # Capa GTK
+│       ├── main.vala                 # Ciclo de vida de Gtk.Application
+│       ├── ansi_renderer.vala        # Tokenizer ANSI → etiquetas de Gtk.TextBuffer
+│       ├── terminal_launcher.vala    # Detección y lanzamiento de emuladores de terminal
 │       ├── tray_indicator.vala       # Menús dinámicos con Ayatana AppIndicator
 │       ├── log_viewer_window.vala    # Ventana minimalista de logs y monitorización
 │       └── service_editor_dialog.vala# Diálogo de configuración y variantes de servicio
 ├── tests/
-│   ├── test_runner.vala              # Ejecutable principal de pruebas
-│   ├── test_utils.vala               # Utilidades de prueba y directorios temporales
-│   ├── test_models.vala              # Pruebas unitarias de modelos
-│   ├── test_i18n.vala                # Pruebas de i18n y cambio dinámico de idioma
-│   ├── test_log_buffer.vala          # Pruebas unitarias de LogRingBuffer
-│   ├── test_service_manager.vala     # Pruebas de persistencia JSON y .env
-│   ├── test_process_runner.vala      # Pruebas de subprocesos y PGID
-│   └── test_ansi_parser.vala         # Pruebas de coloreado y formateo ANSI
+│   ├── core/                         # Pruebas headless de GLib (sin GTK ni Xvfb)
+│   ├── gui/                          # Pruebas del renderer GTK y diálogos
+│   └── support/test_utils.vala       # Utilidades de prueba y directorios temporales
 ├── data/
-│   ├── io.github.edpmath.Daemonette.desktop  # Lanzador de escritorio FreeDesktop
-│   ├── io.github.edpmath.Daemonette.metainfo.xml # Metadatos de catálogo AppStream
-│   └── icons/hicolor/                # Iconos del sistema (16px a 512px)
+│   ├── gui/
+│   │   ├── io.github.edpmath.Daemonette.desktop     # Lanzador de escritorio FreeDesktop
+│   │   ├── io.github.edpmath.Daemonette.metainfo.xml# Metadatos de catálogo AppStream
+│   │   └── icons/hicolor/                           # Iconos del sistema (16px a 512px)
+│   └── systemd/user/daemonette.service.in           # Plantilla de unidad systemd de usuario
 ├── .github/
-│   └── workflows/ci.yml              # Flujo CI de GitHub Actions (build y pruebas)
+│   └── workflows/ci.yml              # CI de build, headless y empaquetado
 ├── packaging/
 │   ├── debian/                       # Scripts de control y hooks postinst/postrm de Debian
 │   │   ├── control
@@ -265,8 +298,9 @@ daemonette/
 │   ├── build_deb.sh                  # Generador automatizado de paquetes .deb
 │   ├── build_tarball.sh              # Generador automatizado de archivo .tar.gz universal
 │   └── mock_service.py               # Generador de servicios simulados para pruebas
-├── Makefile                          # Wrapper de compilación rápida (build, run, test)
-├── meson.build
+├── Makefile                          # Wrapper de compilación rápida (build, test, headless)
+├── meson.build                       # Targets Meson, dependencias por capa y pruebas
+├── meson_options.txt                 # Opciones gui / cli
 ├── LICENSE
 └── README.md
 ```

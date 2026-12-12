@@ -31,7 +31,7 @@ fi
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MESON="${ROOT_DIR}/meson.build"
-METAINFO="${ROOT_DIR}/data/io.github.edpmath.Daemonette.metainfo.xml"
+METAINFO="${ROOT_DIR}/data/gui/io.github.edpmath.Daemonette.metainfo.xml"
 SPEC="${ROOT_DIR}/packaging/rpm/daemonette.spec"
 
 CURRENT="$(sed -n "s/^[[:space:]]*version[[:space:]]*:[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "${MESON}" | head -n1)"

@@ -2,15 +2,15 @@
 # Makefile for Daemonette (Vala + Meson + Ninja wrapper)
 # ==============================================================================
 
-BUILD_DIR ?= build
-BINARY    ?= $(BUILD_DIR)/daemonette
-TEST_BIN  ?= $(BUILD_DIR)/daemonette-tests
+BUILD_DIR     ?= build
+CLI_BUILD_DIR ?= build-cli
+BINARY        ?= $(BUILD_DIR)/daemonette
 
 ARGS      ?=
 
 .DEFAULT_GOAL := help
 
-.PHONY: all build setup run test clean distclean install uninstall release deb tarball help
+.PHONY: all build setup run test headless clean distclean install uninstall release deb tarball help
 
 ## help: Display this help message
 help:
@@ -20,6 +20,7 @@ help:
 	@echo "  build       Compile Daemonette and test binaries (sets up build/ if missing)"
 	@echo "  run         Compile and run Daemonette"
 	@echo "  test        Compile and run the unit test suite"
+	@echo "  headless    Build and test core+CLI without GTK ($(CLI_BUILD_DIR)/)"
 	@echo "  deb         Build standalone Debian/Ubuntu .deb package"
 	@echo "  tarball     Build standalone universal Linux .tar.gz archive"
 	@echo "  clean       Remove compiled binaries and object files inside $(BUILD_DIR)/"
@@ -50,6 +51,14 @@ run: build
 test: build
 	meson test -C $(BUILD_DIR) --verbose
 
+## headless: Build and test the core+CLI layers without GTK
+headless:
+	@if [ ! -f "$(CLI_BUILD_DIR)/build.ninja" ]; then \
+		meson setup $(CLI_BUILD_DIR) -Dgui=disabled; \
+	fi
+	ninja -C $(CLI_BUILD_DIR)
+	meson test -C $(CLI_BUILD_DIR) --verbose
+
 ## deb: Build a standalone .deb package for Debian/Ubuntu distributions
 deb: build
 	@./scripts/build_deb.sh
@@ -67,10 +76,13 @@ clean:
 	@if [ -d "$(BUILD_DIR)" ] && [ -f "$(BUILD_DIR)/build.ninja" ]; then \
 		ninja -C $(BUILD_DIR) clean; \
 	fi
+	@if [ -d "$(CLI_BUILD_DIR)" ] && [ -f "$(CLI_BUILD_DIR)/build.ninja" ]; then \
+		ninja -C $(CLI_BUILD_DIR) clean; \
+	fi
 
-## distclean: Completely wipe the build directory
+## distclean: Completely wipe the build directories
 distclean:
-	rm -rf $(BUILD_DIR)
+	rm -rf $(BUILD_DIR) $(CLI_BUILD_DIR)
 
 ## install: Install Daemonette into prefix directory (system-wide)
 install: build

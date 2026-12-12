@@ -35,11 +35,11 @@ jobs:
 
       - name: Validate desktop file
         run: |
-          desktop-file-validate data/io.github.edpmath.Daemonette.desktop
+          desktop-file-validate data/gui/io.github.edpmath.Daemonette.desktop
 
       - name: Validate AppStream metainfo
         run: |
-          appstreamcli validate --no-net data/io.github.edpmath.Daemonette.metainfo.xml
+          appstreamcli validate --no-net data/gui/io.github.edpmath.Daemonette.metainfo.xml
 
       - name: Build project
         run: |
@@ -77,6 +77,43 @@ jobs:
           path: build/*.tar.gz
           if-no-files-found: error
 
+  headless-cli:
+    name: Headless core & CLI (no GTK)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install headless build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            meson \
+            ninja-build \
+            valac \
+            gcc \
+            pkg-config \
+            libglib2.0-dev \
+            libjson-glib-dev \
+            libgee-0.8-dev
+
+      - name: Build without GUI
+        run: |
+          meson setup build-cli -Dgui=disabled
+          ninja -C build-cli
+
+      - name: Run headless tests
+        run: |
+          meson test -C build-cli --verbose
+
+      - name: Assert GTK is not part of the headless build
+        run: |
+          if grep -RniE 'gtk|ayatana|pango' build-cli/compile_commands.json; then
+            echo "GTK leaked into the headless build" >&2
+            exit 1
+          fi
+
   build-fedora-rpm:
     name: Build & Package (Fedora/RPM)
     runs-on: ubuntu-latest
@@ -106,7 +143,7 @@ jobs:
 
       - name: Validate desktop file
         run: |
-          desktop-file-validate data/io.github.edpmath.Daemonette.desktop
+          desktop-file-validate data/gui/io.github.edpmath.Daemonette.desktop
 
       - name: Build project with Meson
         run: |
@@ -144,7 +181,7 @@ jobs:
 
   publish-release:
     name: Publish Official GitHub Release
-    needs: [build-debian, build-fedora-rpm]
+    needs: [build-debian, headless-cli, build-fedora-rpm]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
