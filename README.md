@@ -237,9 +237,9 @@ default. The socket verifies peer credentials with `SO_PEERCRED`; the daemon
 never runs as root. See [docs/daemon.md](docs/daemon.md) and
 [docs/ipc-protocol.md](docs/ipc-protocol.md) for details.
 
-> The GUI still supervises services in-process until DAE-12 integrates it with
-> the daemon. `daemonettectl` already talks to the daemon; see
-> [docs/cli.md](docs/cli.md).
+> The GUI and `daemonettectl` are both clients of the daemon, so they share one
+> state: closing the GUI window leaves services running. See
+> [docs/cli.md](docs/cli.md) for the command-line client.
 
 ---
 

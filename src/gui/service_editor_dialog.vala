@@ -6,7 +6,7 @@
 namespace Daemonette {
 
     public class ServiceEditorDialog : Gtk.Dialog {
-        private ServiceManager service_manager;
+        private DaemonBridge bridge;
         private ServiceDefinition? target_service;
         private bool is_edit_mode;
 
@@ -40,7 +40,7 @@ namespace Daemonette {
         private Gee.ArrayList<ServiceVariant> variants_list;
         private Gtk.ListBox variants_listbox;
 
-        public ServiceEditorDialog (Gtk.Window? parent, ServiceManager service_manager, string? service_id = null) {
+        public ServiceEditorDialog (Gtk.Window? parent, DaemonBridge bridge, string? service_id = null) {
             Object (
                 title: service_id == null ? tr ("Register New Service") : tr ("Configure Service"),
                 transient_for: parent,
@@ -49,12 +49,12 @@ namespace Daemonette {
                 use_header_bar: 1
             );
 
-            this.service_manager = service_manager;
+            this.bridge = bridge;
             this.is_edit_mode = (service_id != null);
             this.variants_list = new Gee.ArrayList<ServiceVariant> ();
 
             if (is_edit_mode) {
-                this.target_service = service_manager.get_service (service_id);
+                this.target_service = bridge.get_service (service_id);
             }
 
             set_default_size (580, 640);
@@ -102,7 +102,7 @@ namespace Daemonette {
             stack_entry.hexpand = true;
             var completion = new Gtk.EntryCompletion ();
             var list_store = new Gtk.ListStore (1, typeof (string));
-            foreach (var st in service_manager.get_stacks ()) {
+            foreach (var st in bridge.get_stacks ()) {
                 Gtk.TreeIter iter;
                 list_store.append (out iter);
                 list_store.set (iter, 0, st, -1);
@@ -235,8 +235,13 @@ namespace Daemonette {
                 var duplicate_btn = new Gtk.Button.with_label (tr ("Duplicate"));
                 duplicate_btn.tooltip_text = tr ("Create a copy of this service");
                 duplicate_btn.clicked.connect (() => {
-                    service_manager.duplicate_service (target_service.id);
-                    destroy ();
+                    bridge.duplicate_service (target_service.id, (success, result) => {
+                        if (!success) {
+                            show_validation_error (bridge.last_action_error ?? tr ("Could not duplicate the service."));
+                            return;
+                        }
+                        destroy ();
+                    });
                 });
                 var header = get_header_bar ();
                 if (header != null) {
@@ -563,8 +568,13 @@ namespace Daemonette {
             confirm.destroy ();
 
             if (res == Gtk.ResponseType.ACCEPT) {
-                service_manager.delete_service (target_service.id);
-                destroy ();
+                bridge.delete_service (target_service.id, (success, result) => {
+                    if (!success) {
+                        show_validation_error (bridge.last_action_error ?? tr ("Could not delete the service."));
+                        return;
+                    }
+                    destroy ();
+                });
             }
         }
 
@@ -575,14 +585,11 @@ namespace Daemonette {
             }
 
             string name = name_entry.text.strip ();
-            string stack = stack_entry.text.strip ();
             string cmd = command_entry.text.strip ();
             string dir = dir_chooser.get_filename () ?? "";
-            string url = url_entry.text.strip ();
             string type_id = type_combo.get_active_id () ?? "process";
             ServiceType s_type = ServiceType.from_string_id (type_id);
             string compose_f = compose_file_entry.text.strip ();
-            string compose_s = compose_service_entry.text.strip ();
             string container_n = container_name_entry.text.strip ();
 
             if (name == "") {
@@ -606,14 +613,25 @@ namespace Daemonette {
             }
 
             if (is_edit_mode && target_service != null) {
-                apply_service_updates (target_service, name, stack, cmd, dir, url, s_type, compose_f, compose_s, container_n);
-                service_manager.update_service (target_service);
-                destroy ();
+                var updated = build_service_from_form (target_service.id);
+                bridge.update_service (updated, (success, result) => {
+                    if (!success) {
+                        show_validation_error (bridge.last_action_error ?? tr ("Could not save the service."));
+                        return;
+                    }
+                    destroy ();
+                });
                 return;
             }
 
-            save_new_service (name, stack, cmd, dir, url, s_type, compose_f, compose_s, container_n);
-            destroy ();
+            var created = build_service_from_form ("srv_" + GLib.Uuid.string_random ());
+            bridge.add_service (created, (success, result) => {
+                if (!success) {
+                    show_validation_error (bridge.last_action_error ?? tr ("Could not create the service."));
+                    return;
+                }
+                destroy ();
+            });
         }
 
         private void show_validation_error (string message) {
@@ -629,33 +647,26 @@ namespace Daemonette {
             error_diag.destroy ();
         }
 
-        private void apply_service_updates (ServiceDefinition service, string name, string stack, string cmd, string dir, string url, ServiceType s_type, string compose_f, string compose_s, string container_n) {
-            service.name = name;
-            service.stack = stack;
-            service.command = cmd;
-            service.working_directory = dir;
-            service.url = url;
-            service.service_type = s_type;
-            service.compose_file = compose_f;
-            service.compose_service = compose_s;
-            service.container_name = container_n;
+        private ServiceDefinition build_service_from_form (string id) {
+            string type_id = type_combo.get_active_id () ?? "process";
+            var service = new ServiceDefinition (
+                id,
+                name_entry.text.strip (),
+                dir_chooser.get_filename () ?? "",
+                command_entry.text.strip (),
+                url_entry.text.strip (),
+                stack_entry.text.strip (),
+                ServiceType.from_string_id (type_id),
+                compose_file_entry.text.strip (),
+                compose_service_entry.text.strip (),
+                container_name_entry.text.strip ()
+            );
             service.use_shell = shell_check.active;
             service.load_dotenv = dotenv_check.active;
             service.auto_restart = autorestart_check.active;
             service.autostart = autostart_check.active;
-            service.variants = variants_list;
-        }
-
-        private void save_new_service (string name, string stack, string cmd, string dir, string url, ServiceType s_type, string compose_f, string compose_s, string container_n) {
-            string new_id = "srv_" + GLib.Uuid.string_random ();
-            var new_service = new ServiceDefinition (new_id, name, dir, cmd, url, stack, s_type, compose_f, compose_s, container_n);
-            new_service.use_shell = shell_check.active;
-            new_service.load_dotenv = dotenv_check.active;
-            new_service.auto_restart = autorestart_check.active;
-            new_service.autostart = autostart_check.active;
-            new_service.variants = variants_list;
-
-            service_manager.add_service (new_service);
+            service.variants.add_all (variants_list);
+            return service;
         }
     }
 }

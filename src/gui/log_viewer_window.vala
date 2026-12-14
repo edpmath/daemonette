@@ -5,9 +5,7 @@
 namespace Daemonette {
 
     public class LogViewerWindow : Gtk.Window {
-        private ServiceManager service_manager;
-        private ProcessRunner process_runner;
-        private ResourceMonitor resource_monitor;
+        private DaemonBridge bridge;
 
         private string? current_service_id = null;
         private bool autoscroll_enabled = true;
@@ -47,10 +45,13 @@ namespace Daemonette {
         private ulong metrics_handler_id = 0;
         private ulong status_handler_id = 0;
         private ulong lang_handler_id = 0;
+        private ulong services_handler_id = 0;
+        private ulong updated_handler_id = 0;
+        private ulong logs_loaded_handler_id = 0;
 
         public signal void window_closed ();
 
-        public LogViewerWindow (ServiceManager service_manager, ProcessRunner process_runner, ResourceMonitor resource_monitor, string? initial_service_id = null, string? initial_container_filter = null) {
+        public LogViewerWindow (DaemonBridge bridge, string? initial_service_id = null, string? initial_container_filter = null) {
             Object (
                 title: tr ("Daemonette - Log Viewer & Resource Monitor"),
                 default_width: 880,
@@ -58,22 +59,17 @@ namespace Daemonette {
                 window_position: Gtk.WindowPosition.CENTER
             );
 
-            this.service_manager = service_manager;
-            this.process_runner = process_runner;
-            this.resource_monitor = resource_monitor;
+            this.bridge = bridge;
             this.current_service_id = initial_service_id;
             this.active_container_filter = (initial_container_filter != null && initial_container_filter != "" && initial_container_filter != "__all__") ? initial_container_filter : null;
-
-            // Notify resource monitor to switch to high-frequency polling
-            resource_monitor.set_high_frequency_mode (true);
 
             setup_css ();
             setup_ui ();
             connect_signals ();
 
             // Select initial service or the first available one
-            if (current_service_id == null && service_manager.services.size > 0) {
-                current_service_id = service_manager.services.get (0).id;
+            if (current_service_id == null && bridge.services.size > 0) {
+                current_service_id = bridge.services.get (0).id;
             }
 
             refresh_sidebar ();
@@ -263,7 +259,7 @@ namespace Daemonette {
             clear_btn.clicked.connect (() => {
                 log_textbuffer.text = "";
                 if (current_service_id != null) {
-                    process_runner.get_log_buffer (current_service_id).clear ();
+                    bridge.clear_logs (current_service_id);
                 }
             });
             bottom_bar.pack_start (clear_btn, false, false, 0);
@@ -308,7 +304,7 @@ namespace Daemonette {
 
         private void connect_signals () {
             // Incoming real-time log lines
-            log_output_handler_id = process_runner.output_received.connect ((s_id, line, is_stderr) => {
+            log_output_handler_id = bridge.output_received.connect ((s_id, line, is_stderr) => {
                 if (s_id != current_service_id) {
                     return;
                 }
@@ -322,7 +318,7 @@ namespace Daemonette {
             });
 
             // Service status updates
-            status_handler_id = process_runner.status_changed.connect ((s_id, status) => {
+            status_handler_id = bridge.status_changed.connect ((s_id, status) => {
                 refresh_sidebar ();
                 if (s_id == current_service_id) {
                     update_header_for_current_service ();
@@ -330,7 +326,7 @@ namespace Daemonette {
             });
 
             // CPU / RAM metrics updates
-            metrics_handler_id = resource_monitor.metrics_updated.connect (() => {
+            metrics_handler_id = bridge.metrics_updated.connect (() => {
                 if (current_service_id == null) {
                     return;
                 }
@@ -339,6 +335,24 @@ namespace Daemonette {
                 if (main_stack.visible_child_name == "containers") {
                     refresh_containers_view ();
                 }
+            });
+
+            // Service list / configuration updates
+            services_handler_id = bridge.services_reloaded.connect (() => {
+                refresh_sidebar ();
+                update_header_for_current_service ();
+            });
+            updated_handler_id = bridge.service_updated.connect ((service) => {
+                refresh_sidebar ();
+                if (service.id == current_service_id) {
+                    update_header_for_current_service ();
+                }
+            });
+            logs_loaded_handler_id = bridge.logs_loaded.connect ((service_id) => {
+                if (service_id != current_service_id) {
+                    return;
+                }
+                reload_logs_for_current_service ();
             });
 
             // Language changes
@@ -366,6 +380,9 @@ namespace Daemonette {
         public void select_service (string? service_id, string? container_name = null) {
             this.current_service_id = service_id;
             this.active_container_filter = (container_name != null && container_name != "" && container_name != "__all__") ? container_name : null;
+            if (service_id != null) {
+                bridge.ensure_logs_loaded (service_id);
+            }
             update_header_for_current_service ();
             reload_logs_for_current_service ();
             sync_sidebar_selection ();
@@ -425,13 +442,13 @@ namespace Daemonette {
 
         private Gee.ArrayList<ServiceDefinition> get_ordered_services () {
             var ordered = new Gee.ArrayList<ServiceDefinition> ();
-            var stacks = service_manager.get_stacks ();
+            var stacks = bridge.get_stacks ();
             foreach (var st in stacks) {
-                foreach (var s in service_manager.get_services_by_stack (st)) {
+                foreach (var s in bridge.get_services_by_stack (st)) {
                     ordered.add (s);
                 }
             }
-            foreach (var s in service_manager.get_ungrouped_services ()) {
+            foreach (var s in bridge.get_ungrouped_services ()) {
                 ordered.add (s);
             }
             return ordered;
@@ -529,7 +546,7 @@ namespace Daemonette {
 
         private int count_all_containers () {
             int count = 0;
-            foreach (var s in service_manager.services) {
+            foreach (var s in bridge.services) {
                 count += s.docker_containers.size;
             }
             return count;
@@ -540,7 +557,7 @@ namespace Daemonette {
             if (s_id == null) {
                 return;
             }
-            var s = service_manager.get_service (s_id);
+            var s = bridge.get_service (s_id);
             if (s == null) {
                 return;
             }
@@ -641,7 +658,7 @@ namespace Daemonette {
                 return;
             }
 
-            var s = service_manager.get_service (current_service_id);
+            var s = bridge.get_service (current_service_id);
             if (s == null) {
                 update_toolbar_visibility ();
                 return;
@@ -886,7 +903,7 @@ namespace Daemonette {
                 view_toolbar.hide ();
                 return;
             }
-            var s = service_manager.get_service (current_service_id);
+            var s = bridge.get_service (current_service_id);
             if (s == null) {
                 view_toolbar.hide ();
                 return;
@@ -931,7 +948,7 @@ namespace Daemonette {
             if (current_service_id == null) {
                 return;
             }
-            var s = service_manager.get_service (current_service_id);
+            var s = bridge.get_service (current_service_id);
             if (s == null) {
                 return;
             }
@@ -1071,7 +1088,7 @@ namespace Daemonette {
         }
 
         private void start_compose_subservice (ServiceDefinition service, string subservice_name) {
-            var buf = process_runner.get_log_buffer (service.id);
+            var buf = bridge.get_log_buffer (service.id);
             string header = "--- [Starting container: %s] ---".printf (subservice_name);
             buf.append (header, false);
             reload_logs_for_current_service ();
@@ -1082,13 +1099,13 @@ namespace Daemonette {
                     ? "--- [Container %s started successfully] ---".printf (subservice_name)
                     : "--- [Failed to start container %s] ---".printf (subservice_name);
                 buf.append (msg, !ok);
-                resource_monitor.poll_all_services ();
+                bridge.refresh_all ();
                 reload_logs_for_current_service ();
             });
         }
 
         private void stop_compose_subservice (ServiceDefinition service, string subservice_name) {
-            var buf = process_runner.get_log_buffer (service.id);
+            var buf = bridge.get_log_buffer (service.id);
             string header = "--- [Stopping container: %s] ---".printf (subservice_name);
             buf.append (header, false);
             reload_logs_for_current_service ();
@@ -1099,13 +1116,13 @@ namespace Daemonette {
                     ? "--- [Container %s stopped successfully] ---".printf (subservice_name)
                     : "--- [Failed to stop container %s] ---".printf (subservice_name);
                 buf.append (msg, !ok);
-                resource_monitor.poll_all_services ();
+                bridge.refresh_all ();
                 reload_logs_for_current_service ();
             });
         }
 
         private void restart_compose_subservice (ServiceDefinition service, string subservice_name) {
-            var buf = process_runner.get_log_buffer (service.id);
+            var buf = bridge.get_log_buffer (service.id);
             string header = "--- [Restarting container: %s] ---".printf (subservice_name);
             buf.append (header, false);
             reload_logs_for_current_service ();
@@ -1116,7 +1133,7 @@ namespace Daemonette {
                     ? "--- [Container %s restarted successfully] ---".printf (subservice_name)
                     : "--- [Failed to restart container %s] ---".printf (subservice_name);
                 buf.append (msg, !ok);
-                resource_monitor.poll_all_services ();
+                bridge.refresh_all ();
                 reload_logs_for_current_service ();
             });
         }
@@ -1127,7 +1144,7 @@ namespace Daemonette {
                 return;
             }
 
-            var buf = process_runner.get_log_buffer (current_service_id);
+            var buf = bridge.get_log_buffer (current_service_id);
             var entries = buf.get_entries ();
             foreach (var e in entries) {
                 if (active_container_filter != null && !LogFilter.line_matches_container_filter (e.text, active_container_filter)) {
@@ -1151,7 +1168,7 @@ namespace Daemonette {
 
         private void on_start_stop_clicked () {
             if (current_service_id == null) return;
-            var s = service_manager.get_service (current_service_id);
+            var s = bridge.get_service (current_service_id);
             if (s == null) return;
 
             DockerContainerInfo? matched_c = find_container_by_filter (s, active_container_filter);
@@ -1166,16 +1183,16 @@ namespace Daemonette {
             }
 
             if (s.status == ServiceStatus.RUNNING || s.status == ServiceStatus.STARTING) {
-                process_runner.stop_service (s.id);
+                bridge.stop_service (s.id);
                 return;
             }
 
-            process_runner.start_service (s, null);
+            bridge.start_service (s, null);
         }
 
         private void on_restart_clicked () {
             if (current_service_id == null) return;
-            var s = service_manager.get_service (current_service_id);
+            var s = bridge.get_service (current_service_id);
             if (s == null) return;
 
             DockerContainerInfo? matched_c = find_container_by_filter (s, active_container_filter);
@@ -1185,12 +1202,12 @@ namespace Daemonette {
                 return;
             }
 
-            process_runner.restart_service (s, s.active_variant_id);
+            bridge.restart_service (s, s.active_variant_id);
         }
 
         private void on_browser_clicked () {
             if (current_service_id == null) return;
-            var s = service_manager.get_service (current_service_id);
+            var s = bridge.get_service (current_service_id);
             if (s == null || s.url.strip () == "") return;
             try {
                 GLib.AppInfo.launch_default_for_uri (s.url.strip (), null);
@@ -1201,7 +1218,7 @@ namespace Daemonette {
 
         private void on_terminal_clicked () {
             if (current_service_id == null) return;
-            var s = service_manager.get_service (current_service_id);
+            var s = bridge.get_service (current_service_id);
             if (s == null) return;
             TerminalLauncher.open_terminal (s.working_directory);
         }
@@ -1209,24 +1226,34 @@ namespace Daemonette {
         private bool on_delete_event () {
             // Disconnect signal handlers to prevent memory leaks
             if (log_output_handler_id != 0) {
-                process_runner.disconnect (log_output_handler_id);
+                bridge.disconnect (log_output_handler_id);
                 log_output_handler_id = 0;
             }
             if (status_handler_id != 0) {
-                process_runner.disconnect (status_handler_id);
+                bridge.disconnect (status_handler_id);
                 status_handler_id = 0;
             }
             if (metrics_handler_id != 0) {
-                resource_monitor.disconnect (metrics_handler_id);
+                bridge.disconnect (metrics_handler_id);
                 metrics_handler_id = 0;
             }
             if (lang_handler_id != 0) {
                 I18n.get_instance ().disconnect (lang_handler_id);
                 lang_handler_id = 0;
             }
+            if (services_handler_id != 0) {
+                bridge.disconnect (services_handler_id);
+                services_handler_id = 0;
+            }
+            if (updated_handler_id != 0) {
+                bridge.disconnect (updated_handler_id);
+                updated_handler_id = 0;
+            }
+            if (logs_loaded_handler_id != 0) {
+                bridge.disconnect (logs_loaded_handler_id);
+                logs_loaded_handler_id = 0;
+            }
 
-            // Return resource monitor to low-frequency polling mode
-            resource_monitor.set_high_frequency_mode (false);
             window_closed ();
 
             return false; // Allow normal window destruction

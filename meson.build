@@ -53,26 +53,30 @@ ipc_sources = files(
 )
 
 # ------------------------------------------------------------------------------
-# GUI layer: GTK widgets and the GTK-specific ANSI renderer.
+# GUI layer: GTK widgets, the GTK-specific ANSI renderer, and the daemon client
+# bridge. daemon_json.vala is the shared, GTK-free JSON contract for service
+# snapshots; the GUI reuses it so both sides speak the same format.
 # ------------------------------------------------------------------------------
 gui_sources = files(
   'src/gui/ansi_renderer.vala',
   'src/gui/terminal_launcher.vala',
+  'src/gui/daemon_bridge.vala',
   'src/gui/tray_indicator.vala',
   'src/gui/service_editor_dialog.vala',
   'src/gui/log_viewer_window.vala',
+  'src/daemon/daemon_json.vala',
 )
 
 app_version_arg = '-DAPP_VERSION="' + meson.project_version() + '"'
 
 if gui_enabled
-  gui_deps = core_deps + [
+  gui_deps = ipc_deps + [
     dependency('gtk+-3.0'),
     dependency('ayatana-appindicator3-0.1'),
   ]
 
   executable('daemonette',
-    core_sources + gui_sources + files('src/gui/main.vala'),
+    core_sources + ipc_sources + gui_sources + files('src/gui/main.vala'),
     dependencies : gui_deps,
     c_args : [app_version_arg],
     install : true)
@@ -214,7 +218,7 @@ daemon_test_exe = executable('daemonette-daemon-tests', daemon_test_sources,
 test('daemon', daemon_test_exe, is_parallel : false, timeout : 180)
 
 if gui_enabled
-  gui_test_sources = core_sources + gui_sources + files(
+  gui_test_sources = core_sources + ipc_sources + gui_sources + files(
     'tests/support/test_utils.vala',
     'tests/gui/test_ansi_renderer.vala',
     'tests/gui/test_service_editor_dialog.vala',

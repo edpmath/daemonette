@@ -6,13 +6,12 @@ namespace Daemonette {
 
     public class TrayIndicator : Object {
         private AppIndicator.Indicator indicator;
-        private ServiceManager service_manager;
-        private ProcessRunner process_runner;
-        private ResourceMonitor resource_monitor;
+        private DaemonBridge bridge;
         private Gtk.Menu? current_menu;
         private Gtk.MenuItem? header_item = null;
         private Gee.HashMap<string, Gtk.MenuItem> service_items;
         private Gee.HashMap<string, Gtk.MenuItem> stack_items;
+        private uint menu_update_id = 0;
 
         public signal void request_new_service ();
         public signal void request_edit_service (string service_id);
@@ -20,10 +19,8 @@ namespace Daemonette {
         public signal void request_open_container_logs (string service_id, string container_name);
         public signal void request_quit ();
 
-        public TrayIndicator (ServiceManager service_manager, ProcessRunner process_runner, ResourceMonitor resource_monitor) {
-            this.service_manager = service_manager;
-            this.process_runner = process_runner;
-            this.resource_monitor = resource_monitor;
+        public TrayIndicator (DaemonBridge bridge) {
+            this.bridge = bridge;
             this.service_items = new Gee.HashMap<string, Gtk.MenuItem> ();
             this.stack_items = new Gee.HashMap<string, Gtk.MenuItem> ();
 
@@ -37,18 +34,32 @@ namespace Daemonette {
             this.indicator.set_title ("Daemonette");
 
             // Listen to events to refresh the menu
-            service_manager.service_added.connect ((s) => update_menu ());
-            service_manager.service_updated.connect ((s) => update_menu ());
-            service_manager.service_removed.connect ((id) => update_menu ());
-            service_manager.services_reloaded.connect (() => update_menu ());
-
-            process_runner.status_changed.connect ((id, st) => update_menu ());
-            resource_monitor.metrics_updated.connect (() => update_metrics_labels ());
+            bridge.service_added.connect ((s) => schedule_menu_update ());
+            bridge.service_updated.connect ((s) => schedule_menu_update ());
+            bridge.service_removed.connect ((id) => schedule_menu_update ());
+            bridge.services_reloaded.connect (() => schedule_menu_update ());
+            bridge.status_changed.connect ((id, st) => schedule_menu_update ());
+            bridge.metrics_updated.connect (() => update_metrics_labels ());
 
             // React immediately to language switching
-            I18n.get_instance ().language_changed.connect (() => update_menu ());
+            I18n.get_instance ().language_changed.connect (() => schedule_menu_update ());
 
             update_menu ();
+        }
+
+        /**
+         * Coalesces bursts of daemon events (metrics snapshots arrive on every
+         * poll) into one menu rebuild.
+         */
+        private void schedule_menu_update () {
+            if (menu_update_id != 0) {
+                return;
+            }
+            menu_update_id = GLib.Timeout.add (200, () => {
+                menu_update_id = 0;
+                update_menu ();
+                return GLib.Source.REMOVE;
+            });
         }
 
         public void update_menu () {
@@ -92,7 +103,7 @@ namespace Daemonette {
             failed_count = 0;
             total_ram = 0;
 
-            foreach (var s in service_manager.services) {
+            foreach (var s in bridge.services) {
                 if (s.status == ServiceStatus.RUNNING || s.status == ServiceStatus.STARTING) {
                     running_count++;
                     total_ram += s.metrics.memory_rss_bytes;
@@ -151,18 +162,18 @@ namespace Daemonette {
         private void populate_services_section (Gtk.Menu menu) {
             service_items.clear ();
             stack_items.clear ();
-            if (service_manager.services.size == 0) {
+            if (bridge.services.size == 0) {
                 var empty_item = new Gtk.MenuItem.with_label (tr ("(No registered services)"));
                 empty_item.set_sensitive (false);
                 menu.append (empty_item);
                 return;
             }
 
-            var stacks = service_manager.get_stacks ();
-            var ungrouped = service_manager.get_ungrouped_services ();
+            var stacks = bridge.get_stacks ();
+            var ungrouped = bridge.get_ungrouped_services ();
 
             if (stacks.size == 0) {
-                foreach (var s in service_manager.services) {
+                foreach (var s in bridge.services) {
                     var item = create_service_submenu_item (s);
                     service_items.set (s.id, item);
                     menu.append (item);
@@ -172,7 +183,7 @@ namespace Daemonette {
 
             // Populate Stacks
             foreach (var stack_name in stacks) {
-                var stack_services = service_manager.get_services_by_stack (stack_name);
+                var stack_services = bridge.get_services_by_stack (stack_name);
                 var stack_item = create_stack_submenu_item (stack_name, stack_services);
                 stack_items.set (stack_name, stack_item);
                 menu.append (stack_item);
@@ -230,20 +241,20 @@ namespace Daemonette {
             var start_item = new Gtk.MenuItem.with_label (tr ("▶ Start Stack"));
             start_item.set_sensitive (running_in_stack < stack_services.size);
             start_item.activate.connect (() => {
-                process_runner.start_stack (stack_name);
+                bridge.start_stack (stack_name);
             });
             stack_menu.append (start_item);
 
             var stop_item = new Gtk.MenuItem.with_label (tr ("🛑 Stop Stack"));
             stop_item.set_sensitive (running_in_stack > 0);
             stop_item.activate.connect (() => {
-                process_runner.stop_stack (stack_name);
+                bridge.stop_stack (stack_name);
             });
             stack_menu.append (stop_item);
 
             var restart_item = new Gtk.MenuItem.with_label (tr ("🔄 Restart Stack"));
             restart_item.activate.connect (() => {
-                process_runner.restart_stack (stack_name);
+                bridge.restart_stack (stack_name);
             });
             stack_menu.append (restart_item);
 
@@ -270,7 +281,7 @@ namespace Daemonette {
             var stop_all_item = new Gtk.MenuItem.with_label (tr ("🛑 Stop all services"));
             stop_all_item.set_sensitive (running_count > 0);
             stop_all_item.activate.connect (() => {
-                process_runner.stop_all ();
+                bridge.stop_all ();
             });
             menu.append (stop_all_item);
 
@@ -283,9 +294,9 @@ namespace Daemonette {
 
         private Gtk.MenuItem build_autostart_item () {
             var autostart_item = new Gtk.CheckMenuItem.with_label (tr ("Start Daemonette on boot"));
-            autostart_item.set_active (service_manager.is_autostart_configured ());
+            autostart_item.set_active (bridge.is_autostart_configured ());
             autostart_item.toggled.connect (() => {
-                service_manager.set_autostart_configured (autostart_item.get_active ());
+                bridge.set_autostart_configured (autostart_item.get_active ());
             });
             return autostart_item;
         }
@@ -294,13 +305,13 @@ namespace Daemonette {
             var lang_item = new Gtk.MenuItem.with_label (tr ("🌐 Language"));
             var lang_sub = new Gtk.Menu ();
 
-            string current_mode = service_manager.settings.language;
+            string current_mode = bridge.settings.language;
 
             var sys_item = new Gtk.RadioMenuItem.with_label (null, tr ("System Default (Auto)"));
             sys_item.set_active (current_mode == "system");
             sys_item.toggled.connect (() => {
                 if (sys_item.active) {
-                    service_manager.set_language ("system");
+                    bridge.set_language ("system");
                 }
             });
             lang_sub.append (sys_item);
@@ -311,7 +322,7 @@ namespace Daemonette {
             en_item.set_active (current_mode == "en");
             en_item.toggled.connect (() => {
                 if (en_item.active) {
-                    service_manager.set_language ("en");
+                    bridge.set_language ("en");
                 }
             });
             lang_sub.append (en_item);
@@ -320,7 +331,7 @@ namespace Daemonette {
             es_item.set_active (current_mode == "es");
             es_item.toggled.connect (() => {
                 if (es_item.active) {
-                    service_manager.set_language ("es");
+                    bridge.set_language ("es");
                 }
             });
             lang_sub.append (es_item);
@@ -393,13 +404,13 @@ namespace Daemonette {
         private void build_running_service_submenu (Gtk.Menu submenu, ServiceDefinition service) {
             var stop_item = new Gtk.MenuItem.with_label (tr ("⏹ Stop"));
             stop_item.activate.connect (() => {
-                process_runner.stop_service (service.id);
+                bridge.stop_service (service.id);
             });
             submenu.append (stop_item);
 
             var restart_item = new Gtk.MenuItem.with_label (tr ("🔄 Restart"));
             restart_item.activate.connect (() => {
-                process_runner.restart_service (service, service.active_variant_id);
+                bridge.restart_service (service, service.active_variant_id);
             });
             submenu.append (restart_item);
 
@@ -470,7 +481,7 @@ namespace Daemonette {
                 var c_start_item = new Gtk.MenuItem.with_label (tr ("▶ Start"));
                 c_start_item.activate.connect (() => {
                     DockerRunner.start_compose_subservice_async.begin (service, subsvc, (obj, res) => {
-                        resource_monitor.poll_all_services ();
+                        bridge.refresh_all ();
                     });
                 });
                 c_sub.append (c_start_item);
@@ -478,7 +489,7 @@ namespace Daemonette {
                 var c_stop_item = new Gtk.MenuItem.with_label (tr ("⏹ Stop"));
                 c_stop_item.activate.connect (() => {
                     DockerRunner.stop_compose_subservice_async.begin (service, subsvc, (obj, res) => {
-                        resource_monitor.poll_all_services ();
+                        bridge.refresh_all ();
                     });
                 });
                 c_sub.append (c_stop_item);
@@ -487,7 +498,7 @@ namespace Daemonette {
             var c_restart_item = new Gtk.MenuItem.with_label (tr ("🔄 Restart"));
             c_restart_item.activate.connect (() => {
                 DockerRunner.restart_compose_subservice_async.begin (service, subsvc, (obj, res) => {
-                    resource_monitor.poll_all_services ();
+                    bridge.refresh_all ();
                 });
             });
             c_sub.append (c_restart_item);
@@ -507,7 +518,7 @@ namespace Daemonette {
             }
             var start_item = new Gtk.MenuItem.with_label (start_label);
             start_item.activate.connect (() => {
-                process_runner.start_service (service, null);
+                bridge.start_service (service, null);
             });
             submenu.append (start_item);
 
@@ -517,7 +528,7 @@ namespace Daemonette {
                 var var_item = new Gtk.MenuItem.with_label (v_label);
                 string v_id = v.id;
                 var_item.activate.connect (() => {
-                    process_runner.start_service (service, v_id);
+                    bridge.start_service (service, v_id);
                 });
                 submenu.append (var_item);
             }
@@ -578,7 +589,7 @@ namespace Daemonette {
 
             foreach (var entry in stack_items.entries) {
                 string stack_name = entry.key;
-                var stack_services = service_manager.get_services_by_stack (stack_name);
+                var stack_services = bridge.get_services_by_stack (stack_name);
                 int running_in_stack = 0;
                 int failed_in_stack = 0;
                 foreach (var s in stack_services) {
@@ -610,7 +621,7 @@ namespace Daemonette {
             }
 
             foreach (var entry in service_items.entries) {
-                var s = service_manager.get_service (entry.key);
+                var s = bridge.get_service (entry.key);
                 if (s != null) {
                     string status_bullet;
                     string extra_info;

@@ -1,15 +1,14 @@
 /* src/gui/main.vala
- * Main Daemonette application (Gtk.Application).
+ * Main Daemonette application (Gtk.Application) and GUI entry point.
  */
 
 namespace Daemonette {
 
     public class DaemonetteApp : Gtk.Application {
-        private ServiceManager service_manager;
-        private ProcessRunner process_runner;
-        private ResourceMonitor resource_monitor;
+        private DaemonBridge bridge;
         private TrayIndicator tray_indicator;
         private LogViewerWindow? log_window = null;
+        private bool daemon_start_attempted = false;
 
         public DaemonetteApp () {
             Object (
@@ -22,22 +21,25 @@ namespace Daemonette {
             // Keep the application running in the background even if no windows are open
             hold ();
 
-            service_manager = new ServiceManager ();
-            service_manager.load_from_json ();
-            I18n.get_instance ().set_language_mode (service_manager.settings.language);
+            bridge = new DaemonBridge ();
+            bridge.daemon_disconnected.connect (on_daemon_disconnected);
+            bridge.action_failed.connect (on_action_failed);
 
-            process_runner = new ProcessRunner (service_manager);
-            resource_monitor = new ResourceMonitor (service_manager, process_runner);
-            tray_indicator = new TrayIndicator (service_manager, process_runner, resource_monitor);
+            tray_indicator = new TrayIndicator (bridge);
+            connect_tray_requests ();
 
-            // Connect tray indicator signals
+            bridge.start ();
+            stdout.printf ("Daemonette started in system tray (daemon client).\n");
+        }
+
+        private void connect_tray_requests () {
             tray_indicator.request_new_service.connect (() => {
-                var dialog = new ServiceEditorDialog (null, service_manager, null);
+                var dialog = new ServiceEditorDialog (null, bridge, null);
                 dialog.show ();
             });
 
             tray_indicator.request_edit_service.connect ((service_id) => {
-                var dialog = new ServiceEditorDialog (null, service_manager, service_id);
+                var dialog = new ServiceEditorDialog (null, bridge, service_id);
                 dialog.show ();
             });
 
@@ -49,26 +51,68 @@ namespace Daemonette {
                 show_log_viewer (service_id, container_name);
             });
 
+            // Closing the UI leaves the daemon and its services running.
             tray_indicator.request_quit.connect (() => {
-                process_runner.stop_all ();
-                // Brief timeout to allow graceful process termination
-                GLib.Timeout.add (300, () => {
-                    release ();
-                    this.quit ();
-                    return GLib.Source.REMOVE;
-                });
+                release ();
+                this.quit ();
             });
-
-            autostart_configured_services ();
-
-            stdout.printf ("Daemonette started in system tray (AppIndicator active).\n");
         }
 
-        private void autostart_configured_services () {
-            foreach (var s in service_manager.services) {
-                if (s.autostart) {
-                    process_runner.start_service (s, null);
+        private void on_daemon_disconnected (string message) {
+            if (daemon_start_attempted) {
+                return;
+            }
+            daemon_start_attempted = true;
+            GLib.warning ("Daemonette daemon unavailable: %s", message);
+            start_daemon ();
+        }
+
+        private void on_action_failed (string message) {
+            GLib.warning ("Daemonette request failed: %s", message);
+        }
+
+        /**
+         * Starts the per-user daemon: the systemd user unit when available,
+         * otherwise the daemon binary shipped next to this executable.
+         */
+        private void start_daemon () {
+            int wait_status = 0;
+            try {
+                GLib.Process.spawn_command_line_sync (
+                    "systemctl --user start daemonette.service",
+                    null, null, out wait_status);
+                if (GLib.Process.if_exited (wait_status) &&
+                    GLib.Process.exit_status (wait_status) == 0) {
+                    return;
                 }
+            } catch (GLib.SpawnError e) {
+                GLib.warning ("Could not run systemctl: %s", e.message);
+            }
+
+            spawn_daemon_fallback ();
+        }
+
+        private void spawn_daemon_fallback () {
+            string daemon_binary = GLib.Path.build_filename (
+                executable_directory (), "daemonette-daemon");
+            if (!GLib.FileUtils.test (daemon_binary, GLib.FileTest.IS_EXECUTABLE)) {
+                GLib.warning ("Could not find daemonette-daemon at %s", daemon_binary);
+                return;
+            }
+
+            try {
+                GLib.Process.spawn_command_line_async (GLib.Shell.quote (daemon_binary));
+            } catch (GLib.SpawnError e) {
+                GLib.warning ("Could not start daemonette-daemon: %s", e.message);
+            }
+        }
+
+        private static string executable_directory () {
+            try {
+                string target = GLib.FileUtils.read_link ("/proc/self/exe");
+                return GLib.Path.get_dirname (target);
+            } catch (GLib.Error e) {
+                return GLib.Environment.get_current_dir ();
             }
         }
 
@@ -89,7 +133,7 @@ namespace Daemonette {
         }
 
         private void create_and_show_log_viewer (string? service_id, string? container_name = null) {
-            log_window = new LogViewerWindow (service_manager, process_runner, resource_monitor, service_id, container_name);
+            log_window = new LogViewerWindow (bridge, service_id, container_name);
             add_window (log_window);
             log_window.window_closed.connect (() => {
                 log_window = null;

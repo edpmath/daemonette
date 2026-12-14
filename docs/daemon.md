@@ -117,11 +117,9 @@ The daemon implements:
 Configuration writes require all services to be stopped before replacing the
 entire service list with `config.set`.
 
-## Current integration status
+## Client integration
 
-`daemonettectl` is the command-line client of this daemon; its commands,
+The GTK GUI and `daemonettectl` are both clients of this daemon. They share one
+state: closing the GUI window does not stop services, and a service started by
+one client is visible and controllable from the others. The CLI's commands,
 JSON output, and exit codes are documented in [cli.md](cli.md).
-
-The GUI still starts and supervises services in-process; migrating it to the
-daemon is tracked as DAE-12. Configuration and logs already live in the shared
-XDG locations, so no migration step is needed when it switches over.

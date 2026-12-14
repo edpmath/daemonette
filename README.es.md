@@ -239,9 +239,9 @@ está deshabilitado por defecto. El socket verifica las credenciales del par con
 [docs/daemon.md](docs/daemon.md) y [docs/ipc-protocol.md](docs/ipc-protocol.md)
 para más detalles.
 
-> La GUI sigue supervisando los servicios en su propio proceso hasta que DAE-12
-> la integre con el daemon. `daemonettectl` ya se comunica con el daemon;
-> consulta [docs/cli.md](docs/cli.md).
+> La GUI y `daemonettectl` son clientes del daemon, así que comparten un único
+> estado: cerrar la ventana de la GUI deja los servicios en ejecución. Consulta
+> [docs/cli.md](docs/cli.md) para el cliente de línea de comandos.
 
 ---
 
