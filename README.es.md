@@ -204,6 +204,46 @@ El icono de Daemonette aparecerá inmediatamente en la bandeja del sistema (AppI
 
 ---
 
+## 🧩 Daemon headless (systemd --user)
+
+`daemonette-daemon` es un supervisor por usuario que controla los procesos de
+los servicios, la configuración, las métricas y los logs. No depende de GTK ni
+de una pantalla, así que funciona igual en una sesión de escritorio y en un
+Ubuntu Server headless. Los clientes se comunican con él por un socket Unix, de
+modo que todos comparten un único estado en lugar de supervisar cada uno su
+propia copia de los servicios.
+
+```bash
+# Ejecutarlo en primer plano durante el desarrollo
+./build/daemonette-daemon --allow-shutdown
+
+# Instalar el binario y la unidad de usuario (el prefijo por defecto es /usr/local)
+ninja -C build install
+systemctl --user daemon-reload
+systemctl --user enable --now daemonette.service
+
+# Mantener el gestor de usuario activo tras cerrar sesión / en un servidor headless
+loginctl enable-linger "$USER"
+```
+
+El daemon guarda su estado en rutas XDG:
+
+- `~/.config/daemonette/services.json` — configuración (solo la escribe el daemon)
+- `~/.local/state/daemonette/logs/<stack>/<service>.log` — logs durables en JSON Lines
+- `$XDG_RUNTIME_DIR/daemonette/control.sock` — socket de control (directorio `0700`, socket `0600`)
+
+Usa `--socket`, `--config-dir`, `--logs-dir`, `--no-autostart` y
+`--allow-shutdown` para cambiar los valores por defecto. `--allow-shutdown`
+está deshabilitado por defecto. El socket verifica las credenciales del par con
+`SO_PEERCRED` y el daemon nunca se ejecuta como root. Consulta
+[docs/daemon.md](docs/daemon.md) y [docs/ipc-protocol.md](docs/ipc-protocol.md)
+para más detalles.
+
+> La GUI sigue supervisando los servicios en su propio proceso hasta que DAE-12
+> la integre con el daemon; `daemonettectl` llegará con DAE-3.
+
+---
+
 ## 🧪 Pruebas Automatizadas
 
 El proyecto cuenta con una suite completa de pruebas unitarias implementadas sobre el framework `GLib.Test`, verificando:
@@ -216,9 +256,11 @@ El proyecto cuenta con una suite completa de pruebas unitarias implementadas sob
 - Resolución de rutas XDG para configuración, estado, logs y socket de control.
 - Tokenización ANSI sin GTK y renderizado de etiquetas en el búfer de GTK.
 - Filtrado de líneas de log prefijadas por contenedor.
+- Protocolo JSON-RPC, framing NDJSON, permisos del socket Unix, suscripciones a eventos y reconexión del cliente.
+- Manejo de peticiones del daemon, escritura atómica de configuración, persistencia/rotación y recarga de logs, autostart, apagado ordenado y reconexión de clientes de extremo a extremo.
 
-Las pruebas están separadas por capa: `core` se ejecuta headless sin GTK,
-mientras que `gui` cubre el renderer GTK y los diálogos.
+Las pruebas están separadas por capa: `core`, `ipc` y `daemon` se ejecutan
+headless sin GTK, mientras que `gui` cubre el renderer GTK y los diálogos.
 
 Ejecutar pruebas:
 ```bash
@@ -226,7 +268,7 @@ make test
 # o con meson:
 meson test -C build --verbose
 
-# Solo la suite headless de core/CLI:
+# Solo la suite headless de core/IPC/daemon/CLI:
 make headless
 ```
 

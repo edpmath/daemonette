@@ -10,6 +10,7 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/core/log_buffer/overflow_eviction", test_ring_buffer_overflow_eviction);
         GLib.Test.add_func ("/core/log_buffer/clear", test_ring_buffer_clear);
         GLib.Test.add_func ("/core/log_buffer/signals", test_ring_buffer_signals);
+        GLib.Test.add_func ("/core/log_buffer/entry_timestamps", test_entry_timestamps);
     }
 
     private void test_log_entry_formatting () {
@@ -87,5 +88,26 @@ namespace Daemonette.Tests {
 
         ring.clear ();
         assert_true (cleared_emitted == true);
+    }
+
+    private void test_entry_timestamps () {
+        var timestamp = new GLib.DateTime.utc (2026, 12, 13, 10, 30, 0.0);
+        var entry = new LogEntry ("Persisted line", true, timestamp);
+
+        assert_true (entry.text == "Persisted line");
+        assert_true (entry.is_stderr);
+        assert_true (entry.timestamp.equal (timestamp));
+
+        var ring = new LogRingBuffer (2);
+        ring.append_entry (entry);
+
+        var entries = ring.get_entries ();
+        assert_true (entries.size == 1);
+        assert_true (entries.get (0).timestamp.equal (timestamp));
+
+        // When an explicit timestamp is omitted, the entry gets "now".
+        var live_entry = new LogEntry ("Live line");
+        assert_true (live_entry.timestamp != null);
+        assert_true (!live_entry.timestamp.equal (timestamp));
     }
 }

@@ -6,7 +6,7 @@ namespace Daemonette {
 
     public class ServiceManager : Object {
         private string config_dir;
-        private string config_path;
+        public string config_path { get; private set; }
         private string autostart_path;
 
         public AppSettings settings { get; private set; }
@@ -48,6 +48,10 @@ namespace Daemonette {
             }
         }
 
+        public bool has_config_file () {
+            return GLib.FileUtils.test (config_path, GLib.FileTest.EXISTS);
+        }
+
         public ServiceDefinition? get_service (string service_id) {
             foreach (var s in services) {
                 if (s.id == service_id) {
@@ -58,43 +62,107 @@ namespace Daemonette {
         }
 
         public void add_service (ServiceDefinition service) {
+            try_add_service (service);
+        }
+
+        /**
+         * Adds a service and keeps the in-memory list unchanged when the
+         * configuration cannot be persisted.
+         */
+        public bool try_add_service (ServiceDefinition service) {
             services.add (service);
-            save_to_json ();
+            if (!save_to_json ()) {
+                services.remove (service);
+                return false;
+            }
             service_added (service);
+            return true;
         }
 
         public bool update_service (ServiceDefinition updated) {
+            return try_update_service (updated);
+        }
+
+        /**
+         * Replaces a service and rolls back the in-memory list on save failure.
+         */
+        public bool try_update_service (ServiceDefinition updated) {
             for (int i = 0; i < services.size; i++) {
-                if (services[i].id == updated.id) {
-                    services[i] = updated;
-                    save_to_json ();
-                    service_updated (updated);
-                    return true;
+                if (services[i].id != updated.id) {
+                    continue;
                 }
+
+                var previous = services[i];
+                services[i] = updated;
+                if (!save_to_json ()) {
+                    services[i] = previous;
+                    return false;
+                }
+                service_updated (updated);
+                return true;
             }
             return false;
         }
 
         public bool delete_service (string service_id) {
+            return try_delete_service (service_id);
+        }
+
+        /**
+         * Deletes a service and restores it when the configuration save fails.
+         */
+        public bool try_delete_service (string service_id) {
             for (int i = 0; i < services.size; i++) {
-                if (services[i].id == service_id) {
-                    services.remove_at (i);
-                    save_to_json ();
-                    service_removed (service_id);
-                    return true;
+                if (services[i].id != service_id) {
+                    continue;
                 }
+
+                var previous = services[i];
+                services.remove_at (i);
+                if (!save_to_json ()) {
+                    services.insert (i, previous);
+                    return false;
+                }
+                service_removed (service_id);
+                return true;
             }
             return false;
         }
 
-        public ServiceDefinition? duplicate_service (string service_id) {
+        /**
+         * Replaces the whole service list (used by config.set) and emits a
+         * single reload signal after a successful save.
+         */
+        public bool replace_services (Gee.Collection<ServiceDefinition> replacement) {
+            var previous = new Gee.ArrayList<ServiceDefinition> ();
+            previous.add_all (services);
+
+            services.clear ();
+            services.add_all (replacement);
+            if (!save_to_json ()) {
+                services.clear ();
+                services.add_all (previous);
+                return false;
+            }
+
+            services_reloaded ();
+            return true;
+        }
+
+        public ServiceDefinition? duplicate_service (string service_id, string? requested_name = null) {
             var original = get_service (service_id);
             if (original == null) return null;
 
             string copy_suffix = I18n.get_instance ().is_spanish () ? "Copia" : "Copy";
             string copy_name = "%s (%s)".printf (original.name, copy_suffix);
+            if (requested_name != null && requested_name.strip () != "") {
+                copy_name = requested_name.strip ();
+            }
+
             var cloned = original.clone_as_new (copy_name);
-            add_service (cloned);
+            if (!try_add_service (cloned)) {
+                return null;
+            }
             return cloned;
         }
 
@@ -166,7 +234,7 @@ namespace Daemonette {
 
                 var root_node = parser.get_root ();
                 if (root_node == null || root_node.get_node_type () != Json.NodeType.OBJECT) {
-                    GLib.warning ("Archivo de configuración JSON no válido.");
+                    GLib.warning ("Invalid JSON configuration file: %s", config_path);
                     return false;
                 }
 
@@ -320,16 +388,35 @@ namespace Daemonette {
 
             builder.end_object ();
 
+            var generator = new Json.Generator ();
+            generator.pretty = true;
+            generator.set_root (builder.get_root ());
+            size_t data_length = 0;
+            string config_data = generator.to_data (out data_length);
+
+            // Write to a sibling file first and rename it into place so a
+            // crash can never leave a truncated services.json behind.
+            string temp_path = "%s.tmp.%d".printf (this.config_path, (int) Posix.getpid ());
             try {
-                var generator = new Json.Generator ();
-                generator.pretty = true;
-                generator.set_root (builder.get_root ());
-                generator.to_file (this.config_path);
-                return true;
-            } catch (GLib.Error e) {
-                GLib.warning ("Failed to save JSON configuration to %s: %s", this.config_path, e.message);
+                GLib.FileUtils.set_contents_full (
+                    temp_path,
+                    config_data,
+                    -1,
+                    GLib.FileSetContentsFlags.CONSISTENT | GLib.FileSetContentsFlags.DURABLE,
+                    0600
+                );
+            } catch (GLib.FileError e) {
+                GLib.warning ("Failed to write temporary JSON configuration %s: %s", temp_path, e.message);
                 return false;
             }
+
+            if (GLib.FileUtils.rename (temp_path, this.config_path) != 0) {
+                GLib.FileUtils.unlink (temp_path);
+                GLib.warning ("Failed to replace JSON configuration %s", this.config_path);
+                return false;
+            }
+
+            return true;
         }
 
         private void serialize_settings (Json.Builder builder) {

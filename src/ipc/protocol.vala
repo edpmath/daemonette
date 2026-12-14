@@ -36,6 +36,25 @@ namespace Daemonette.Ipc {
         public const string SUBSCRIBE = "system.subscribe";
         public const string UNSUBSCRIBE = "system.unsubscribe";
         public const string SHUTDOWN = "system.shutdown";
+
+        public const string DAEMON_STATUS = "daemon.status";
+
+        public const string SERVICES_LIST = "services.list";
+        public const string SERVICES_GET = "services.get";
+        public const string SERVICES_START = "services.start";
+        public const string SERVICES_STOP = "services.stop";
+        public const string SERVICES_RESTART = "services.restart";
+        public const string SERVICES_STACK_START = "services.stack.start";
+        public const string SERVICES_STACK_STOP = "services.stack.stop";
+        public const string SERVICES_LOGS = "services.logs";
+        public const string SERVICES_LOGS_CLEAR = "services.logs.clear";
+        public const string SERVICES_ADD = "services.add";
+        public const string SERVICES_UPDATE = "services.update";
+        public const string SERVICES_REMOVE = "services.remove";
+        public const string SERVICES_DUPLICATE = "services.duplicate";
+
+        public const string CONFIG_GET = "config.get";
+        public const string CONFIG_SET = "config.set";
     }
 
     public class Events : Object {

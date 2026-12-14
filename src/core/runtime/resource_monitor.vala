@@ -43,6 +43,18 @@ namespace Daemonette {
             restart_timer ();
         }
 
+        /**
+         * Stops the polling timer. Used by the headless daemon on shutdown and
+         * by tests that create short-lived monitors.
+         */
+        public void stop_monitoring () {
+            if (timeout_id == 0) {
+                return;
+            }
+            GLib.Source.remove (timeout_id);
+            timeout_id = 0;
+        }
+
         private void start_monitoring () {
             restart_timer ();
         }

@@ -9,8 +9,8 @@ namespace Daemonette {
         public string text { get; private set; }
         public bool is_stderr { get; private set; }
 
-        public LogEntry (string text, bool is_stderr = false) {
-            this.timestamp = new GLib.DateTime.now_local ();
+        public LogEntry (string text, bool is_stderr = false, GLib.DateTime? timestamp = null) {
+            this.timestamp = timestamp ?? new GLib.DateTime.now_local ();
             this.text = text;
             this.is_stderr = is_stderr;
         }
@@ -38,7 +38,14 @@ namespace Daemonette {
         }
 
         public void append (string line, bool is_stderr = false) {
-            var entry = new LogEntry (line, is_stderr);
+            append_entry (new LogEntry (line, is_stderr));
+        }
+
+        /**
+         * Appends a pre-built entry so persisted logs can keep their original
+         * timestamps and stream flags when they are loaded back into memory.
+         */
+        public void append_entry (LogEntry entry) {
             entries.add (entry);
 
             // Keep buffer size bounded to max_lines

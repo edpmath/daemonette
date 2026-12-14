@@ -142,7 +142,7 @@ here so CLI, GUI, and MCP clients share one contract.
 
 Service errors use application codes in the `-32000..-32099` range, for
 example `SERVICE_NOT_FOUND`, `SERVICE_NOT_RUNNING`, or `INVALID_SERVICE`.
-The exact daemon-specific list is documented alongside the implementation.
+See [Error codes](#error-codes) for the complete list.
 
 ### ServiceSnapshot
 
@@ -204,7 +204,7 @@ use the `event.` prefix.
 | Method | Params |
 | --- | --- |
 | `event.daemon` | daemon state object |
-| `event.service` | `{ "service_id": "...", "service": ServiceSnapshot }` |
+| `event.service` | `{ "service_id": "...", "service": ServiceSnapshot }`, or `{ "service_id": "...", "removed": true }` after a removal |
 | `event.log` | `{ "service_id": "...", "timestamp": "...", "text": "...", "is_stderr": false }` |
 
 Example log event:
@@ -226,6 +226,11 @@ Example log event:
 each `event.log` payload. The daemon may coalesce lines only when the client
 subscribes without a service id; the CLI always subscribes per service.
 
+`services.logs` returns the daemon's in-memory tail. At startup the daemon
+reloads the newest persisted JSON Lines (bounded by `settings.max_log_lines`)
+into that buffer, so history survives daemon restarts. When `limit` is omitted
+the daemon returns at most 200 lines; `limit: 0` returns the whole buffer.
+
 ## Error codes
 
 | Code | Name | Meaning |
@@ -237,6 +242,16 @@ subscribes without a service id; the CLI always subscribes per service.
 | -32603 | `INTERNAL_ERROR` | Unexpected server failure |
 | -32002 | `PROTOCOL_MISMATCH` | Unsupported protocol version |
 | -32003 | `SHUTDOWN_DISABLED` | Remote shutdown is disabled |
+| -32010 | `SERVICE_NOT_FOUND` | Unknown service id |
+| -32011 | `SERVICE_NOT_RUNNING` | The service is not running |
+| -32012 | `SERVICE_ALREADY_RUNNING` | The service is already running (also used when a configuration change requires all services stopped) |
+| -32013 | `INVALID_SERVICE` | Service fields or type are invalid |
+| -32014 | `STACK_NOT_FOUND` | Unknown stack name |
+| -32015 | `START_FAILED` | The process or container could not be started |
+| -32016 | `INVALID_SETTINGS` | Settings are outside their allowed range |
+| -32017 | `CONFIG_LOAD_FAILED` | `services.json` exists but could not be parsed |
+| -32018 | `CONFIG_SAVE_FAILED` | The configuration could not be persisted |
+| -32019 | `SERVICE_ALREADY_EXISTS` | A service with that id already exists |
 | -32090 | `CLIENT_NOT_CONNECTED` | Client-side: no socket connection |
 | -32091 | `CLIENT_TIMEOUT` | Client-side: request timed out |
 | -32092 | `CLIENT_CLOSED` | Client-side: connection closed |

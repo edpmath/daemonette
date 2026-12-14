@@ -5,6 +5,8 @@ PREFIX="${PREFIX:-/usr/local}"
 
 echo "==> Uninstalling Daemonette from ${PREFIX}..."
 rm -f "${PREFIX}/bin/daemonette"
+rm -f "${PREFIX}/bin/daemonette-daemon"
+rm -f "${PREFIX}/lib/systemd/user/daemonette.service"
 rm -f "${PREFIX}/share/applications/io.github.edpmath.Daemonette.desktop"
 rm -f "${PREFIX}/share/metainfo/io.github.edpmath.Daemonette.metainfo.xml"
 

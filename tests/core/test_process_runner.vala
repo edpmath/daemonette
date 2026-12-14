@@ -11,6 +11,8 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/core/process_runner/project_local_bins", test_project_local_bins);
         GLib.Test.add_func ("/core/process_runner/stack_execution_and_status", test_stack_execution_and_status);
         GLib.Test.add_func ("/core/process_runner/mixed_docker_and_process_stack", test_mixed_docker_and_process_stack);
+        GLib.Test.add_func ("/core/process_runner/exit_event_manual_stop", test_exit_event_manual_stop);
+        GLib.Test.add_func ("/core/process_runner/exit_event_failure", test_exit_event_failure);
     }
 
     private void test_start_and_capture_output () {
@@ -244,6 +246,96 @@ namespace Daemonette.Tests {
         s_comp.status = ServiceStatus.STOPPED;
         assert_true (runner.get_stack_status ("MixedStack") == StackStatus.STOPPED);
 
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
+    }
+
+    private void test_exit_event_manual_stop () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_exit_manual_XXXXXX");
+        var mgr = new ServiceManager (tmp_dir);
+        var runner = new ProcessRunner (mgr);
+
+        var service = new ServiceDefinition ("srv_exit_manual", "Manual", tmp_dir, "sleep 30");
+        service.use_shell = true;
+        mgr.add_service (service);
+
+        var loop = new GLib.MainLoop ();
+        int reported_code = -999;
+        int reported_signal = -999;
+        bool reported_crash = true;
+        bool exit_seen = false;
+
+        runner.service_exited.connect ((s_id, exit_code, term_signal, crashed) => {
+            if (s_id != service.id) {
+                return;
+            }
+            reported_code = exit_code;
+            reported_signal = term_signal;
+            reported_crash = crashed;
+            exit_seen = true;
+            loop.quit ();
+        });
+
+        GLib.Timeout.add (5000, () => {
+            loop.quit ();
+            return GLib.Source.REMOVE;
+        });
+
+        assert_true (runner.start_service (service));
+        GLib.Timeout.add (150, () => {
+            runner.stop_service (service.id);
+            return GLib.Source.REMOVE;
+        });
+
+        loop.run ();
+
+        assert_true (exit_seen);
+        assert_true (!reported_crash);
+        assert_true (reported_code == 128 + (int) Posix.Signal.TERM);
+        assert_true (reported_signal == (int) Posix.Signal.TERM);
+        assert_true (!runner.is_running (service.id));
+
+        runner.stop_all ();
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
+    }
+
+    private void test_exit_event_failure () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_exit_failure_XXXXXX");
+        var mgr = new ServiceManager (tmp_dir);
+        var runner = new ProcessRunner (mgr);
+
+        var service = new ServiceDefinition ("srv_exit_failure", "Failure", tmp_dir, "exit 7");
+        service.use_shell = true;
+        mgr.add_service (service);
+
+        var loop = new GLib.MainLoop ();
+        int reported_code = -999;
+        bool reported_crash = false;
+        bool exit_seen = false;
+
+        runner.service_exited.connect ((s_id, exit_code, term_signal, crashed) => {
+            if (s_id != service.id) {
+                return;
+            }
+            reported_code = exit_code;
+            reported_crash = crashed;
+            exit_seen = true;
+            loop.quit ();
+        });
+
+        GLib.Timeout.add (5000, () => {
+            loop.quit ();
+            return GLib.Source.REMOVE;
+        });
+
+        assert_true (runner.start_service (service));
+        loop.run ();
+
+        assert_true (exit_seen);
+        assert_true (reported_code == 7);
+        assert_true (reported_crash);
+        assert_true (!runner.is_running (service.id));
+
+        runner.stop_all ();
         TestUtils.remove_test_directory_and_contents (tmp_dir);
     }
 }

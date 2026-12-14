@@ -58,6 +58,22 @@ namespace Daemonette {
         STOPPING,
         FAILED;
 
+        public string to_string_id () {
+            switch (this) {
+                case STARTING:
+                    return "starting";
+                case RUNNING:
+                    return "running";
+                case STOPPING:
+                    return "stopping";
+                case FAILED:
+                    return "failed";
+                case STOPPED:
+                default:
+                    return "stopped";
+            }
+        }
+
         public string to_display_string () {
             switch (this) {
                 case STARTING:

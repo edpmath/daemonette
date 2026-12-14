@@ -100,9 +100,19 @@ if gui_enabled
 endif
 
 # ------------------------------------------------------------------------------
-# Daemon and CLI layers. These entry points are skeletons for DAE-11/DAE-3;
-# they already link only against core_deps so the build proves the CLI package
-# does not need GTK. Install rules will be enabled once they are functional.
+# Daemon layer: per-user supervisor. It owns processes, configuration, metrics,
+# and logs; it links only against core/ipc and never against GTK.
+# ------------------------------------------------------------------------------
+daemon_sources = files(
+  'src/daemon/daemon_json.vala',
+  'src/daemon/log_store.vala',
+  'src/daemon/handler.vala',
+  'src/daemon/controller.vala',
+)
+
+# ------------------------------------------------------------------------------
+# CLI layer. daemonettectl is implemented in DAE-3; it already links only
+# against core/ipc so the build proves the CLI package does not need GTK.
 # ------------------------------------------------------------------------------
 if cli_enabled
   executable('daemonettectl',
@@ -112,17 +122,20 @@ if cli_enabled
     install : false)
 
   executable('daemonette-daemon',
-    core_sources + ipc_sources + files('src/daemon/main.vala'),
+    core_sources + ipc_sources + daemon_sources + files('src/daemon/main.vala'),
     dependencies : ipc_deps,
     c_args : [app_version_arg],
-    install : false)
+    install : true)
 
   systemd_unit_conf = configuration_data()
   systemd_unit_conf.set('BINDIR', get_option('prefix') / get_option('bindir'))
-  configure_file(
+  daemonette_systemd_unit = configure_file(
     input : 'data/systemd/user/daemonette.service.in',
     output : 'daemonette.service',
     configuration : systemd_unit_conf)
+
+  install_data(daemonette_systemd_unit,
+    install_dir : get_option('prefix') / 'lib/systemd/user')
 endif
 
 # ------------------------------------------------------------------------------
@@ -159,6 +172,19 @@ ipc_test_exe = executable('daemonette-ipc-tests', ipc_test_sources,
   dependencies : ipc_deps)
 
 test('ipc', ipc_test_exe, is_parallel : false)
+
+daemon_test_sources = core_sources + ipc_sources + daemon_sources + files(
+  'tests/support/test_utils.vala',
+  'tests/daemon/test_daemon_json.vala',
+  'tests/daemon/test_log_store.vala',
+  'tests/daemon/test_daemon_controller.vala',
+  'tests/daemon/runner.vala',
+)
+
+daemon_test_exe = executable('daemonette-daemon-tests', daemon_test_sources,
+  dependencies : ipc_deps)
+
+test('daemon', daemon_test_exe, is_parallel : false, timeout : 180)
 
 if gui_enabled
   gui_test_sources = core_sources + gui_sources + files(

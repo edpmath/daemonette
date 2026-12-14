@@ -11,6 +11,9 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/core/service_manager/stacks_query_and_persistence", test_stacks_query_and_persistence);
         GLib.Test.add_func ("/core/service_manager/legacy_group_deserialization", test_legacy_group_deserialization);
         GLib.Test.add_func ("/core/service_manager/docker_and_compose_persistence", test_docker_and_compose_persistence);
+        GLib.Test.add_func ("/core/service_manager/atomic_persistence", test_atomic_persistence);
+        GLib.Test.add_func ("/core/service_manager/rollback_on_save_failure", test_rollback_on_save_failure);
+        GLib.Test.add_func ("/core/service_manager/replace_services", test_replace_services);
     }
 
     private void test_parse_dotenv () {
@@ -289,6 +292,118 @@ DATABASE_URL=postgres://localhost:5432/test
         assert_true (loaded_proc != null);
         assert_true (loaded_proc.service_type == ServiceType.PROCESS);
         assert_true (loaded_proc.stack == "FullstackApp");
+
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
+    }
+
+    private void test_atomic_persistence () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_atomic_XXXXXX");
+        var mgr = new ServiceManager (tmp_dir);
+
+        assert_false (mgr.has_config_file ());
+        assert_true (mgr.config_path == GLib.Path.build_filename (tmp_dir, "services.json"));
+
+        var service = new ServiceDefinition ("srv_atomic", "Atomic", tmp_dir, "true");
+        assert_true (mgr.try_add_service (service));
+        assert_true (mgr.has_config_file ());
+
+        Posix.Stat stat_buffer;
+        assert_true (Posix.stat (mgr.config_path, out stat_buffer) == 0);
+        assert_true ((stat_buffer.st_mode & 0777) == 0600);
+
+        // The temporary file used for the atomic rename must not remain.
+        string temp_path = "%s.tmp.%d".printf (mgr.config_path, (int) Posix.getpid ());
+        assert_false (GLib.FileUtils.test (temp_path, GLib.FileTest.EXISTS));
+
+        var reloaded = new ServiceManager (tmp_dir);
+        assert_true (reloaded.load_from_json ());
+        assert_true (reloaded.services.size == 1);
+        assert_true (reloaded.get_service ("srv_atomic") != null);
+
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
+    }
+
+    private void test_rollback_on_save_failure () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_rollback_XXXXXX");
+        var mgr = new ServiceManager (tmp_dir);
+
+        var s1 = new ServiceDefinition ("srv_one", "One", tmp_dir, "true");
+        var s2 = new ServiceDefinition ("srv_two", "Two", tmp_dir, "true");
+        assert_true (mgr.try_add_service (s1));
+
+        // A directory at the exact temporary path makes every save fail, so
+        // the in-memory state must stay unchanged.
+        string temp_path = "%s.tmp.%d".printf (mgr.config_path, (int) Posix.getpid ());
+        assert_true (GLib.DirUtils.create (temp_path, 0700) == 0);
+
+        GLib.Test.expect_message (null, GLib.LogLevelFlags.LEVEL_WARNING,
+            "*Failed to write temporary JSON configuration*");
+        assert_false (mgr.try_add_service (s2));
+        GLib.Test.assert_expected_messages ();
+        assert_true (mgr.get_service ("srv_two") == null);
+        assert_true (mgr.services.size == 1);
+
+        GLib.Test.expect_message (null, GLib.LogLevelFlags.LEVEL_WARNING,
+            "*Failed to write temporary JSON configuration*");
+        assert_false (mgr.try_delete_service ("srv_one"));
+        GLib.Test.assert_expected_messages ();
+        assert_true (mgr.get_service ("srv_one") != null);
+        assert_true (mgr.services.size == 1);
+
+        s1.name = "Renamed in memory";
+        GLib.Test.expect_message (null, GLib.LogLevelFlags.LEVEL_WARNING,
+            "*Failed to write temporary JSON configuration*");
+        assert_false (mgr.try_update_service (s1));
+        GLib.Test.assert_expected_messages ();
+        assert_true (mgr.services.size == 1);
+
+        assert_true (GLib.DirUtils.remove (temp_path) == 0);
+        assert_true (mgr.try_update_service (s1));
+
+        var reloaded = new ServiceManager (tmp_dir);
+        assert_true (reloaded.load_from_json ());
+        assert_true (reloaded.get_service ("srv_one").name == "Renamed in memory");
+
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
+    }
+
+    private void test_replace_services () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_replace_XXXXXX");
+        var mgr = new ServiceManager (tmp_dir);
+
+        var s1 = new ServiceDefinition ("srv_old_a", "Old A", tmp_dir, "true");
+        var s2 = new ServiceDefinition ("srv_old_b", "Old B", tmp_dir, "true");
+        assert_true (mgr.try_add_service (s1));
+        assert_true (mgr.try_add_service (s2));
+
+        int reload_signals = 0;
+        mgr.services_reloaded.connect (() => {
+            reload_signals++;
+        });
+
+        var replacement = new Gee.ArrayList<ServiceDefinition> ();
+        replacement.add (new ServiceDefinition ("srv_new", "New", tmp_dir, "true"));
+
+        string temp_path = "%s.tmp.%d".printf (mgr.config_path, (int) Posix.getpid ());
+        assert_true (GLib.DirUtils.create (temp_path, 0700) == 0);
+        GLib.Test.expect_message (null, GLib.LogLevelFlags.LEVEL_WARNING,
+            "*Failed to write temporary JSON configuration*");
+        assert_false (mgr.replace_services (replacement));
+        GLib.Test.assert_expected_messages ();
+        assert_true (mgr.services.size == 2);
+        assert_true (mgr.get_service ("srv_new") == null);
+        assert_true (reload_signals == 0);
+        assert_true (GLib.DirUtils.remove (temp_path) == 0);
+
+        assert_true (mgr.replace_services (replacement));
+        assert_true (mgr.services.size == 1);
+        assert_true (mgr.get_service ("srv_new") != null);
+        assert_true (reload_signals == 1);
+
+        var reloaded = new ServiceManager (tmp_dir);
+        assert_true (reloaded.load_from_json ());
+        assert_true (reloaded.services.size == 1);
+        assert_true (reloaded.get_service ("srv_new") != null);
 
         TestUtils.remove_test_directory_and_contents (tmp_dir);
     }

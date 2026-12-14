@@ -24,6 +24,15 @@ mkdir -p "${STAGING_DIR}/bin" "${STAGING_DIR}/share"
 cp "${BUILD_DIR}/daemonette" "${STAGING_DIR}/bin/"
 chmod 0755 "${STAGING_DIR}/bin/daemonette"
 
+cp "${BUILD_DIR}/daemonette-daemon" "${STAGING_DIR}/bin/"
+chmod 0755 "${STAGING_DIR}/bin/daemonette-daemon"
+
+mkdir -p "${STAGING_DIR}/share/systemd/user"
+# Ship the template so install.sh can substitute the user's PREFIX; the
+# configured unit baked into the build tree targets the build prefix.
+cp "${ROOT_DIR}/data/systemd/user/daemonette.service.in" \
+    "${STAGING_DIR}/share/systemd/user/daemonette.service.in"
+
 mkdir -p "${STAGING_DIR}/share/applications"
 cp "${ROOT_DIR}/data/gui/io.github.edpmath.Daemonette.desktop" "${STAGING_DIR}/share/applications/"
 

@@ -7,6 +7,13 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 echo "==> Installing Daemonette to ${PREFIX}..."
 install -d "${PREFIX}/bin"
 install -m 0755 "${DIR}/bin/daemonette" "${PREFIX}/bin/daemonette"
+install -m 0755 "${DIR}/bin/daemonette-daemon" "${PREFIX}/bin/daemonette-daemon"
+
+install -d "${PREFIX}/lib/systemd/user"
+sed "s|@BINDIR@|${PREFIX}/bin|g" \
+    "${DIR}/share/systemd/user/daemonette.service.in" \
+    > "${PREFIX}/lib/systemd/user/daemonette.service"
+chmod 0644 "${PREFIX}/lib/systemd/user/daemonette.service"
 
 install -d "${PREFIX}/share/applications"
 install -m 0644 "${DIR}/share/applications/io.github.edpmath.Daemonette.desktop" "${PREFIX}/share/applications/"

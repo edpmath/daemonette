@@ -204,6 +204,44 @@ The Daemonette flame icon will appear in your desktop system tray (AppIndicator)
 
 ---
 
+## 🧩 Headless Daemon (systemd --user)
+
+`daemonette-daemon` is a per-user supervisor that owns service processes,
+configuration, metrics, and logs. It has no GTK or display dependency, so it
+works the same on a desktop session and a headless Ubuntu Server. Clients talk
+to it over a Unix socket, which means they share one source of truth instead of
+each supervising its own copy of a service.
+
+```bash
+# Run it in the foreground for development
+./build/daemonette-daemon --allow-shutdown
+
+# Install the binary and the user unit (prefix defaults to /usr/local)
+ninja -C build install
+systemctl --user daemon-reload
+systemctl --user enable --now daemonette.service
+
+# Keep the user manager running after logout / on a headless server
+loginctl enable-linger "$USER"
+```
+
+The daemon keeps state under XDG paths:
+
+- `~/.config/daemonette/services.json` — configuration (only the daemon writes it)
+- `~/.local/state/daemonette/logs/<stack>/<service>.log` — durable JSON Lines logs
+- `$XDG_RUNTIME_DIR/daemonette/control.sock` — control socket (`0700` directory, `0600` socket)
+
+Use `--socket`, `--config-dir`, `--logs-dir`, `--no-autostart`, and
+`--allow-shutdown` to override the defaults. `--allow-shutdown` is disabled by
+default. The socket verifies peer credentials with `SO_PEERCRED`; the daemon
+never runs as root. See [docs/daemon.md](docs/daemon.md) and
+[docs/ipc-protocol.md](docs/ipc-protocol.md) for details.
+
+> The GUI still supervises services in-process until DAE-12 integrates it with
+> the daemon, and `daemonettectl` arrives with DAE-3.
+
+---
+
 ## 🧪 Automated Testing
 
 Daemonette features a comprehensive unit test suite built on top of `GLib.Test`, validating:
@@ -215,11 +253,12 @@ Daemonette features a comprehensive unit test suite built on top of `GLib.Test`,
 - Internationalization manager (`I18n`), system locale detection, dictionary lookups, and dynamic switching signals.
 - XDG path resolution for configuration, state, logs, and the control socket.
 - JSON-RPC message validation, NDJSON framing limits, Unix-socket permissions, request dispatch, event subscriptions, and client reconnection/resubscription.
+- Daemon request handling, atomic configuration writes, log persistence/rotation and reload, autostart, graceful shutdown, and end-to-end client reconnection.
 - GTK-free ANSI tokenization plus the GTK text renderer and 16-color palette.
 - Container-prefixed log filtering.
 
-Tests are split by layer: `core` and `ipc` run headless with no GTK, while
-`gui` covers the GTK renderer and dialogs.
+Tests are split by layer: `core`, `ipc`, and `daemon` run headless with no
+GTK, while `gui` covers the GTK renderer and dialogs.
 
 Run all tests:
 ```bash
@@ -227,7 +266,7 @@ make test
 # or with meson:
 meson test -C build --verbose
 
-# Headless core/IPC/CLI suite only:
+# Headless core/IPC/daemon/CLI suite only:
 make headless
 ```
 

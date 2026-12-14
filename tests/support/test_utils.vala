@@ -15,16 +15,33 @@ namespace Daemonette.Tests {
         }
 
         public static void remove_test_directory_and_contents (string dir_path) {
+            remove_file_recursively (GLib.File.new_for_path (dir_path));
+        }
+
+        private static void remove_file_recursively (GLib.File file) {
             try {
-                var dir = GLib.Dir.open (dir_path);
-                string? name = null;
-                while ((name = dir.read_name ()) != null) {
-                    string file_path = GLib.Path.build_filename (dir_path, name);
-                    GLib.FileUtils.unlink (file_path);
+                var info = file.query_info (
+                    "standard::type",
+                    GLib.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+                    null
+                );
+
+                if (info.get_file_type () == GLib.FileType.DIRECTORY) {
+                    var enumerator = file.enumerate_children (
+                        "standard::name,standard::type",
+                        GLib.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+                        null
+                    );
+                    GLib.FileInfo? child_info = null;
+                    while ((child_info = enumerator.next_file (null)) != null) {
+                        remove_file_recursively (file.get_child (child_info.get_name ()));
+                    }
                 }
-                GLib.DirUtils.remove (dir_path);
+
+                file.delete (null);
             } catch (GLib.Error e) {
-                // Ignore errors if directory is already removed or cleanup fails
+                // Cleanup is best effort: a test failure may already have
+                // removed part of the tree.
             }
         }
     }

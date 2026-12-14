@@ -13,6 +13,11 @@ namespace Daemonette {
         public signal void output_received (string service_id, string line, bool is_stderr);
         public signal void status_changed (string service_id, ServiceStatus new_status);
         public signal void service_crashed (ServiceDefinition service, int exit_code, int term_signal);
+        /**
+         * Emitted for every process exit, including manual stops. A process
+         * killed by a signal reports the conventional 128 + signal code.
+         */
+        public signal void service_exited (string service_id, int exit_code, int term_signal, bool crashed);
 
         private class ActiveProcess : Object {
             public string service_id;
@@ -61,6 +66,10 @@ namespace Daemonette {
                 return s.status == ServiceStatus.RUNNING || s.status == ServiceStatus.STARTING;
             }
             return false;
+        }
+
+        public bool has_active_processes () {
+            return !active_processes.is_empty;
         }
 
         public int get_pid (string service_id) {
@@ -604,8 +613,12 @@ namespace Daemonette {
             bool signaled = subp.get_if_signaled ();
             int term_sig = signaled ? subp.get_term_sig () : 0;
 
+            bool crashed = !active.stopping_manually && (!exited || exit_code != 0);
+            int reported_code = exited ? exit_code : (term_sig > 0 ? 128 + term_sig : -1);
+
             log_process_termination (service, exit_code, signaled, term_sig);
             handle_exit_status (service, active, exited, exit_code, term_sig);
+            service_exited (service.id, reported_code, term_sig, crashed);
 
             service.active_variant_id = null;
             service.metrics.reset ();
@@ -827,7 +840,9 @@ namespace Daemonette {
                 service.metrics.reset ();
                 status_changed (service.id, service.status);
 
-                if (cur_status == ServiceStatus.FAILED) {
+                bool crashed = (cur_status == ServiceStatus.FAILED);
+                service_exited (service.id, crashed ? -1 : 0, 0, crashed);
+                if (crashed) {
                     notify_crash (service, tr ("Container stopped or failed"));
                     service_crashed (service, -1, 0);
                     if (service.auto_restart) {
