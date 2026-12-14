@@ -6,37 +6,31 @@
 namespace Daemonette {
 
     public class DockerRunner : Object {
-        private static string? cached_docker_bin = null;
-        private static bool probed_docker = false;
 
+        /**
+         * Docker or Podman, auto-detected by ContainerRuntime. The historical
+         * name is kept because callers treat both engines the same way.
+         */
         public static bool is_docker_available () {
-            return get_docker_binary () != null;
+            return ContainerRuntime.is_available ();
         }
 
         public static string? get_docker_binary () {
-            if (probed_docker) {
-                return cached_docker_bin;
-            }
+            return ContainerRuntime.resolve_engine_binary ();
+        }
 
-            probed_docker = true;
-            string? in_path = GLib.Environment.find_program_in_path ("docker");
-            if (in_path != null && in_path != "" && GLib.FileUtils.test (in_path, GLib.FileTest.IS_EXECUTABLE)) {
-                cached_docker_bin = in_path;
-                return cached_docker_bin;
+        private static string[] to_argv (Gee.ArrayList<string> args) {
+            string[] result = new string[args.size];
+            for (int i = 0; i < args.size; i++) {
+                result[i] = args[i];
             }
+            return result;
+        }
 
-            string[] candidates = {
-                "/usr/bin/docker",
-                "/usr/local/bin/docker",
-                "/bin/docker"
-            };
-            foreach (var c in candidates) {
-                if (GLib.FileUtils.test (c, GLib.FileTest.IS_EXECUTABLE)) {
-                    cached_docker_bin = c;
-                    break;
-                }
+        private static void append_compose_prefix (Gee.ArrayList<string> args) {
+            foreach (var part in ContainerRuntime.get_compose_prefix ()) {
+                args.add (part);
             }
-            return cached_docker_bin;
         }
 
         /**
@@ -87,9 +81,7 @@ namespace Daemonette {
          */
         public static string[] build_compose_argv (ServiceDefinition service, string subcommand, string[]? extra_args = null) {
             var args = new Gee.ArrayList<string> ();
-            string docker = get_docker_binary () ?? "docker";
-            args.add (docker);
-            args.add ("compose");
+            append_compose_prefix (args);
 
             string compose_file = resolve_compose_file (service);
             if (compose_file != "") {
@@ -111,11 +103,7 @@ namespace Daemonette {
                 args.add (service.compose_service.strip ());
             }
 
-            string[] result = new string[args.size];
-            for (int i = 0; i < args.size; i++) {
-                result[i] = args[i];
-            }
-            return result;
+            return to_argv (args);
         }
 
         /**
@@ -128,8 +116,7 @@ namespace Daemonette {
             }
 
             var args = new Gee.ArrayList<string> ();
-            string docker = get_docker_binary () ?? "docker";
-            args.add (docker);
+            args.add (get_docker_binary () ?? "docker");
             args.add (subcommand);
 
             if (extra_args != null) {
@@ -139,12 +126,7 @@ namespace Daemonette {
             }
 
             args.add (target);
-
-            string[] result = new string[args.size];
-            for (int i = 0; i < args.size; i++) {
-                result[i] = args[i];
-            }
-            return result;
+            return to_argv (args);
         }
 
         /**
@@ -153,13 +135,15 @@ namespace Daemonette {
          * otherwise use "docker start <container_name>".
          */
         public static string[]? build_docker_start_argv (ServiceDefinition service) {
-            if (service.command != null && service.command.strip ().has_prefix ("docker run")) {
+            string command = (service.command != null) ? service.command.strip () : "";
+            bool is_run_command = command.has_prefix ("docker run") || command.has_prefix ("podman run");
+            if (is_run_command) {
                 try {
                     string[] argv;
-                    GLib.Shell.parse_argv (service.command.strip (), out argv);
+                    GLib.Shell.parse_argv (command, out argv);
                     return argv;
                 } catch (GLib.ShellError e) {
-                    // Fall back to standard docker start
+                    // Fall back to standard start
                 }
             }
 
@@ -171,8 +155,13 @@ namespace Daemonette {
          */
         public static Gee.ArrayList<string> get_compose_services (string compose_file) {
             var services = new Gee.ArrayList<string> ();
-            string docker = get_docker_binary () ?? "docker";
-            string[] argv = { docker, "compose", "-f", compose_file, "config", "--services" };
+            var args = new Gee.ArrayList<string> ();
+            append_compose_prefix (args);
+            args.add ("-f");
+            args.add (compose_file);
+            args.add ("config");
+            args.add ("--services");
+            string[] argv = to_argv (args);
 
             try {
                 var subp = new GLib.Subprocess.newv (argv, GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_SILENCE);
@@ -340,20 +329,13 @@ namespace Daemonette {
                     return false;
                 }
 
-                var parser = new Json.Parser ();
-                parser.load_from_data (stdout_buf.strip ());
-                var root = parser.get_root ();
-                if (root == null || root.get_node_type () != Json.NodeType.OBJECT) {
-                    return false;
-                }
+                var containers = new Gee.ArrayList<DockerContainerInfo> ();
+                var info = new DockerContainerInfo ("", container_name.strip (), container_name.strip (), "", "running", "running");
+                containers.add (info);
+                apply_stats_json_to_containers (stdout_buf, containers);
 
-                var obj = root.get_object ();
-                if (obj.has_member ("CPUPerc")) {
-                    cpu_pct = parse_cpu_percentage (obj.get_string_member ("CPUPerc"));
-                }
-                if (obj.has_member ("MemUsage")) {
-                    mem_bytes = parse_mem_usage_string (obj.get_string_member ("MemUsage"));
-                }
+                mem_bytes = info.memory_bytes;
+                cpu_pct = info.cpu_percent;
                 return true;
             } catch (GLib.Error e) {
                 // Ignore query failures
@@ -378,6 +360,11 @@ namespace Daemonette {
             } else if (s.has_suffix ("B")) {
                 val = double.parse (s.replace ("B", "").strip ());
                 return (uint64) val;
+            }
+
+            // Bare numbers (Podman sometimes reports raw byte counts).
+            if (s != "" && s[0] >= '0' && s[0] <= '9') {
+                return (uint64) double.parse (s);
             }
 
             return 0;
@@ -492,6 +479,10 @@ namespace Daemonette {
         /**
          * Applies parsed docker stats JSON output to an array of DockerContainerInfo.
          */
+        /**
+         * Accepts Docker's NDJSON objects and Podman's JSON array (or a mix),
+         * including each engine's field names.
+         */
         public static void apply_stats_json_to_containers (string stats_json, Gee.ArrayList<DockerContainerInfo> containers) {
             if (stats_json.strip () == "" || containers.size == 0) return;
 
@@ -505,21 +496,40 @@ namespace Daemonette {
                 try {
                     parser.load_from_data (trimmed);
                     var root = parser.get_root ();
-                    if (root == null || root.get_node_type () != Json.NodeType.OBJECT) continue;
+                    if (root == null) continue;
 
-                    apply_stat_object_to_containers (root.get_object (), containers);
+                    apply_stats_root (root, containers);
                 } catch (GLib.Error e) {
                     // Ignore malformed line
                 }
             }
         }
 
+        private static void apply_stats_root (Json.Node root, Gee.ArrayList<DockerContainerInfo> containers) {
+            if (root.get_node_type () == Json.NodeType.OBJECT) {
+                apply_stat_object_to_containers (root.get_object (), containers);
+                return;
+            }
+            if (root.get_node_type() != Json.NodeType.ARRAY) {
+                return;
+            }
+
+            var array = root.get_array ();
+            for (uint index = 0; index < array.get_length (); index++) {
+                var element = array.get_element (index);
+                if (element == null || element.get_node_type () != Json.NodeType.OBJECT) {
+                    continue;
+                }
+                apply_stat_object_to_containers (element.get_object (), containers);
+            }
+        }
+
         private static void apply_stat_object_to_containers (Json.Object obj, Gee.ArrayList<DockerContainerInfo> containers) {
-            string stat_id = obj.has_member ("ID") ? obj.get_string_member ("ID").strip () : "";
-            string stat_name = obj.has_member ("Name") ? obj.get_string_member ("Name").strip () : "";
-            string stat_container = obj.has_member ("Container") ? obj.get_string_member ("Container").strip () : "";
-            string cpu_str = obj.has_member ("CPUPerc") ? obj.get_string_member ("CPUPerc") : "0%";
-            string mem_str = obj.has_member ("MemUsage") ? obj.get_string_member ("MemUsage") : "0B";
+            string stat_id = stat_string (obj, { "ID", "id" }, "").strip ();
+            string stat_name = stat_string (obj, { "Name", "name" }, "").strip ();
+            string stat_container = stat_string (obj, { "Container", "container" }, "").strip ();
+            string cpu_str = stat_string (obj, { "CPUPerc", "cpu" }, "0%");
+            string mem_str = stat_string (obj, { "MemUsage", "mem_usage" }, "0B");
 
             double cpu = parse_cpu_percentage (cpu_str);
             uint64 mem = parse_mem_usage_string (mem_str);
@@ -532,6 +542,29 @@ namespace Daemonette {
                 c.memory_bytes = mem;
                 break;
             }
+        }
+
+        /**
+         * Reads a stats member as text, accepting both engines' spellings and
+         * numeric values (Podman reports some fields as numbers).
+         */
+        private static string stat_string (Json.Object obj, string[] names, string fallback) {
+            foreach (var name in names) {
+                var node = obj.get_member (name);
+                if (node == null || node.get_node_type () != Json.NodeType.VALUE) {
+                    continue;
+                }
+                if (node.get_value_type () == typeof (string)) {
+                    return node.get_string ();
+                }
+                if (node.get_value_type ().is_a (typeof (int64))) {
+                    return node.get_int ().to_string ();
+                }
+                if (node.get_value_type ().is_a (typeof (double))) {
+                    return "%.2f".printf (node.get_double ());
+                }
+            }
+            return fallback;
         }
 
         private static bool container_matches_stats (DockerContainerInfo c, string stat_id, string stat_name, string stat_container) {
@@ -605,8 +638,13 @@ namespace Daemonette {
 
         private static async Gee.ArrayList<string> get_compose_services_for_definition_async (ServiceDefinition service, string compose_file) {
             var services = new Gee.ArrayList<string> ();
-            string docker = get_docker_binary () ?? "docker";
-            string[] argv = { docker, "compose", "-f", compose_file, "config", "--services" };
+            var args = new Gee.ArrayList<string> ();
+            append_compose_prefix (args);
+            args.add ("-f");
+            args.add (compose_file);
+            args.add ("config");
+            args.add ("--services");
+            string[] argv = to_argv (args);
 
             try {
                 var launcher = new GLib.SubprocessLauncher (GLib.SubprocessFlags.STDOUT_PIPE | GLib.SubprocessFlags.STDERR_SILENCE);

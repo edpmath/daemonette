@@ -105,6 +105,8 @@ namespace Daemonette {
                     GLib.warning ("Invalid daemon settings: %s", e.message);
                 }
                 I18n.get_instance ().set_language_mode (settings.language);
+                ContainerRuntime.configure (settings.container_runtime);
+                ContainerRuntime.export_default_socket_environment ();
             });
         }
 
@@ -574,6 +576,18 @@ namespace Daemonette {
             language.set_string_member ("language", mode);
             var params = new Json.Object ();
             params.set_member ("settings", Ipc.JsonRpc.object_to_node (language));
+            send_action (Ipc.Methods.CONFIG_SET, params);
+        }
+
+        public void set_container_runtime (string mode) {
+            settings.container_runtime = mode;
+            ContainerRuntime.configure (mode);
+            ContainerRuntime.export_default_socket_environment ();
+
+            var runtime = new Json.Object ();
+            runtime.set_string_member ("container_runtime", mode);
+            var params = new Json.Object ();
+            params.set_member ("settings", Ipc.JsonRpc.object_to_node (runtime));
             send_action (Ipc.Methods.CONFIG_SET, params);
         }
 

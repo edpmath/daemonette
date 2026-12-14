@@ -422,6 +422,7 @@ namespace Daemonette.Tests {
         new_settings.set_boolean_member ("enable_notifications", false);
         new_settings.set_boolean_member ("autostart_on_login", true);
         new_settings.set_string_member ("language", "en");
+        new_settings.set_string_member ("container_runtime", "podman");
         var set_params = new Json.Object ();
         set_params.set_member ("settings", Daemonette.Daemon.DaemonJson.object_node (new_settings));
 
@@ -443,6 +444,15 @@ namespace Daemonette.Tests {
         assert_true (!settings.get_boolean_member ("enable_notifications"));
         assert_true (settings.get_boolean_member ("autostart_on_login"));
         assert_true (settings.get_string_member ("language") == "en");
+        assert_true (settings.get_string_member ("container_runtime") == "podman");
+
+        var invalid_runtime = new Json.Object ();
+        invalid_runtime.set_string_member ("container_runtime", "lxc");
+        var invalid_runtime_params = new Json.Object ();
+        invalid_runtime_params.set_member ("settings",
+            Daemonette.Daemon.DaemonJson.object_node (invalid_runtime));
+        expect_rpc_error (client, Ipc.Methods.CONFIG_SET, invalid_runtime_params,
+            -32016);
 
         var invalid_settings = new Json.Object ();
         invalid_settings.set_int_member ("poll_interval_seconds", 0);

@@ -51,7 +51,7 @@
 
 - **Ultra-Low Memory Footprint:** Written in **Vala** with **GTK+ 3.0** and **GLib/GObject**, compiling directly to native C binaries. Consumes only **~6 MB of private memory** (`RssAnon`) and **~20–28 MB total RSS** (the bulk of which are shared GTK/system libraries already cached in RAM), compared to 150–350+ MB for Electron-based tools.
 - **Zero Orphan Processes (POSIX PGID Isolation):** Every spawned process runs in its own dedicated process group (`setpgid`). Stopping a service (e.g. `npm run dev`, `vite`, `fastapi`, `cargo watch`) issues a termination signal to the entire process group tree (`killpg`), ensuring no ports are left bound.
-- **Native Docker & Docker Compose Integration:** First-class support for Docker Compose projects (`docker compose up -d`, `stop`, `restart`, `logs -f`, `ps`) and standalone Docker containers (`docker start/stop`). Transparently interoperable with both **Docker Desktop** and native **Docker Engine**.
+- **Native Docker, Podman & Compose Integration:** First-class support for Compose projects (`up -d`, `stop`, `restart`, `logs -f`, `ps`) and standalone containers (`start/stop`). Works with **Docker Desktop**, native **Docker Engine**, and rootless **Podman** (with `podman compose` or `podman-compose`); the engine is auto-detected and can be pinned in the tray menu or with `DAEMONETTE_CONTAINER_ENGINE=docker|podman`.
 - **Service Stacks / Grouping:** Group related microservices, databases, backend APIs, and web frontends into named Stacks. Start, stop, or restart entire application environments with a single click from the tray menu, while preserving granular individual control over each service. Mix Docker containers, Compose projects, and native host processes under the same Stack!
 - **Minimalist & Dynamic System Tray Menu:** Clean status indicators directly in the desktop top/bottom bar (GNOME, MATE, XFCE, Cinnamon) via Ayatana AppIndicator, with dynamic submenus for each registered service.
 - **Command Variants:** Configure multiple execution profiles for the same service (e.g., Development mode, E2E testing, Build watcher) sharing the same working directory and base configuration.
@@ -313,7 +313,8 @@ daemonette/
 │   │   ├── runtime/
 │   │   │   ├── process_runner.vala     # POSIX process group runner (PGID), pipes & signals
 │   │   │   ├── resource_monitor.vala   # Linux /proc CPU & RSS memory telemetry sampler
-│   │   │   ├── docker_runner.vala      # Docker / Compose queries and stats
+│   │   │   ├── container_runtime.vala  # Docker / Podman detection, compose prefix, socket
+│   │   │   ├── docker_runner.vala      # Docker / Podman / Compose queries and stats
 │   │   │   ├── log_buffer.vala         # Fixed-capacity circular log buffer
 │   │   │   └── log_filter.vala         # Container-prefixed log filtering
 │   │   ├── ansi/

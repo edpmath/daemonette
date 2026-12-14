@@ -347,6 +347,7 @@ namespace Daemonette.Daemon {
             object.set_boolean_member ("enable_notifications", settings.enable_notifications);
             object.set_boolean_member ("autostart_on_login", settings.autostart_on_login);
             object.set_string_member ("language", settings.language);
+            object.set_string_member ("container_runtime", settings.container_runtime);
             return object;
         }
 
@@ -381,6 +382,14 @@ namespace Daemonette.Daemon {
                     throw new DaemonError.INVALID_SETTINGS ("language must be system, en, or es");
                 }
                 settings.language = language;
+            }
+
+            if (object.has_member ("container_runtime")) {
+                string runtime = require_string (object, "container_runtime");
+                if (runtime != "auto" && runtime != "docker" && runtime != "podman") {
+                    throw new DaemonError.INVALID_SETTINGS ("container_runtime must be auto, docker, or podman");
+                }
+                settings.container_runtime = runtime;
             }
         }
 

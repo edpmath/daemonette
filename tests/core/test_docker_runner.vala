@@ -13,6 +13,7 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/core/docker_runner/parse_byte_size_and_cpu", test_parse_byte_size_and_cpu);
         GLib.Test.add_func ("/core/docker_runner/parse_compose_ps_json", test_parse_compose_ps_json);
         GLib.Test.add_func ("/core/docker_runner/apply_stats_json", test_apply_stats_json);
+        GLib.Test.add_func ("/core/docker_runner/podman_stats_json", test_podman_stats_json);
         GLib.Test.add_func ("/core/docker_runner/query_declared_compose_services", test_query_declared_compose_services);
         GLib.Test.add_func ("/core/docker_runner/live_compose_query", test_live_compose_query);
     }
@@ -53,6 +54,11 @@ namespace Daemonette.Tests {
     }
 
     private void test_build_compose_argv () {
+        // Pin the compose provider so argv positions do not depend on which
+        // standalone compose binaries happen to be installed.
+        GLib.Environment.set_variable (ContainerRuntime.COMPOSE_ENV, "engine", true);
+        ContainerRuntime.reset ();
+
         var s_all = new ServiceDefinition ("s_all", "Full Stack", "/app", "", "", "Stack1", ServiceType.COMPOSE, "/app/docker-compose.yml");
         string[] argv_up = DockerRunner.build_compose_argv (s_all, "up", { "-d" });
 
@@ -82,6 +88,9 @@ namespace Daemonette.Tests {
         assert_true (argv_logs[6] == "--tail");
         assert_true (argv_logs[7] == "50");
         assert_true (argv_logs[8] == "web");
+
+        GLib.Environment.set_variable (ContainerRuntime.COMPOSE_ENV, "", true);
+        ContainerRuntime.reset ();
     }
 
     private void test_build_docker_argv () {
@@ -209,6 +218,22 @@ namespace Daemonette.Tests {
 
         assert_true (c2.memory_bytes > 100ULL * 1024ULL * 1024ULL);
         assert_true (c2.cpu_percent >= 1.19 && c2.cpu_percent <= 1.21);
+    }
+
+    private void test_podman_stats_json () {
+        var containers = new Gee.ArrayList<DockerContainerInfo> ();
+        var c1 = new DockerContainerInfo ("abc123def456", "postgres-db", "postgres", "postgres:18", "running", "Up");
+        containers.add (c1);
+
+        // Podman returns a JSON array with lower-case field names.
+        string sample_stats = """
+        [{"id":"abc123def456","name":"postgres-db","cpu":"1.20%","mem_usage":"104.4MB / 1.9GB","pids":5}]
+        """;
+
+        DockerRunner.apply_stats_json_to_containers (sample_stats, containers);
+
+        assert_true (c1.cpu_percent >= 1.19 && c1.cpu_percent <= 1.21);
+        assert_true (c1.memory_bytes > 100ULL * 1024ULL * 1024ULL);
     }
 
     private void test_query_declared_compose_services () {

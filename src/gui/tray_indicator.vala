@@ -87,10 +87,13 @@ namespace Daemonette {
             // 4. Autostart on boot
             menu.append (build_autostart_item ());
 
-            // 5. Language selector
+            // 5. Container runtime selector (Docker / Podman)
+            menu.append (build_runtime_item ());
+
+            // 6. Language selector
             menu.append (build_language_item ());
 
-            // 6. Quit
+            // 7. Quit
             menu.append (build_quit_item ());
 
             menu.show_all ();
@@ -299,6 +302,45 @@ namespace Daemonette {
                 bridge.set_autostart_configured (autostart_item.get_active ());
             });
             return autostart_item;
+        }
+
+        private Gtk.MenuItem build_runtime_item () {
+            var runtime_item = new Gtk.MenuItem.with_label (tr ("🧰 Container Runtime"));
+            var runtime_sub = new Gtk.Menu ();
+
+            string current_mode = bridge.settings.container_runtime;
+
+            var auto_item = new Gtk.RadioMenuItem.with_label (null, tr ("Auto-detect"));
+            auto_item.set_active (current_mode == "auto");
+            auto_item.toggled.connect (() => {
+                if (auto_item.active) {
+                    bridge.set_container_runtime ("auto");
+                }
+            });
+            runtime_sub.append (auto_item);
+
+            unowned GLib.SList<Gtk.RadioMenuItem> group = auto_item.get_group ();
+
+            var docker_item = new Gtk.RadioMenuItem.with_label (group, "Docker");
+            docker_item.set_active (current_mode == "docker");
+            docker_item.toggled.connect (() => {
+                if (docker_item.active) {
+                    bridge.set_container_runtime ("docker");
+                }
+            });
+            runtime_sub.append (docker_item);
+
+            var podman_item = new Gtk.RadioMenuItem.with_label (group, "Podman");
+            podman_item.set_active (current_mode == "podman");
+            podman_item.toggled.connect (() => {
+                if (podman_item.active) {
+                    bridge.set_container_runtime ("podman");
+                }
+            });
+            runtime_sub.append (podman_item);
+
+            runtime_item.set_submenu (runtime_sub);
+            return runtime_item;
         }
 
         private Gtk.MenuItem build_language_item () {

@@ -369,6 +369,8 @@ namespace Daemonette.Daemon {
                 throw new DaemonError.CONFIG_SAVE_FAILED ("Could not save the service configuration");
             }
 
+            controller.apply_container_runtime_settings ();
+
             var result = new Json.Object ();
             result.set_member ("settings", DaemonJson.object_node (
                 DaemonJson.settings_object (controller.service_manager.settings)));
@@ -503,6 +505,7 @@ namespace Daemonette.Daemon {
             target.enable_notifications = source.enable_notifications;
             target.autostart_on_login = source.autostart_on_login;
             target.language = source.language;
+            target.container_runtime = source.container_runtime;
         }
 
         private static void apply_config_to_existing (ServiceDefinition source, ServiceDefinition target) {

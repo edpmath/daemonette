@@ -51,7 +51,7 @@
 
 - **Consumo de Memoria Ultrarreducido:** Escrito en **Vala** con **GTK+ 3.0** y **GLib/GObject**, compilando directamente a código nativo en C. Consume únicamente **~6 MB de memoria privada** (`RssAnon`) y **~20–28 MB de RSS total** (donde la mayor parte son librerías compartidas de GTK y del sistema ya residentes en caché), frente a los 150–350+ MB de alternativas basadas en Electron.
 - **Cero Procesos Huérfanos (Aislamiento POSIX PGID):** Cada comando se ejecuta en su propio grupo de procesos (`setpgid`). Al detener un servicio (ej. `npm run dev`, `vite`, `fastapi`), se envía la señal de terminación a todo el árbol de subprocesos (`killpg`), garantizando que ningún puerto quede ocupado.
-- **Integración Nativa con Docker y Docker Compose:** Soporte de primer nivel para proyectos de Docker Compose (`docker compose up -d`, `stop`, `restart`, `logs -f`, `ps`) y contenedores Docker independientes (`docker start/stop`). Interoperabilidad transparente tanto con **Docker Desktop** como con **Docker Engine nativo**.
+- **Integración Nativa con Docker, Podman y Compose:** Soporte de primer nivel para proyectos Compose (`up -d`, `stop`, `restart`, `logs -f`, `ps`) y contenedores independientes (`start/stop`). Funciona con **Docker Desktop**, **Docker Engine** nativo y **Podman** rootless (con `podman compose` o `podman-compose`); el motor se autodetecta y puede fijarse desde el menú del tray o con `DAEMONETTE_CONTAINER_ENGINE=docker|podman`.
 - **Stacks y Agrupación de Servicios:** Agrupa microservicios, bases de datos, APIs backend y frontends web en Stacks organizados. Inicia, detén o reinicia entornos enteros con un solo clic desde el menú del tray, manteniendo intacto el control granular sobre cada servicio individual. ¡Mezcla contenedores Docker, proyectos Compose y procesos locales del host bajo el mismo Stack!
 - **Bandeja del Sistema Minimalista y Jerárquica:** Menú de estado rápido en el panel superior (GNOME, MATE, XFCE, Cinnamon) mediante Ayatana AppIndicator, con submenú dedicado para cada servicio registrado.
 - **Variantes de Comandos:** Soporte para ejecutar distintas variantes de un mismo servicio (ej. Modo Desarrollo, Modo E2E, Watcher de compilación, etc.) sin duplicar configuraciones base.
@@ -315,7 +315,8 @@ daemonette/
 │   │   ├── runtime/
 │   │   │   ├── process_runner.vala     # Subprocesos POSIX (PGID), pipes y señales
 │   │   │   ├── resource_monitor.vala   # Lector de métricas RSS/CPU desde /proc
-│   │   │   ├── docker_runner.vala      # Consultas y estadísticas de Docker/Compose
+│   │   │   ├── container_runtime.vala  # Detección Docker/Podman, prefijo compose y socket
+│   │   │   ├── docker_runner.vala      # Consultas y estadísticas de Docker/Podman/Compose
 │   │   │   ├── log_buffer.vala         # Buffer circular en memoria
 │   │   │   └── log_filter.vala         # Filtrado de logs prefijados por contenedor
 │   │   ├── ansi/

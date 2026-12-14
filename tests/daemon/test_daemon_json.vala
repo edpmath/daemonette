@@ -202,10 +202,12 @@ namespace Daemonette.Tests {
         var object = Daemonette.Daemon.DaemonJson.settings_object (settings);
         assert_true (object.get_int_member ("poll_interval_seconds") == settings.poll_interval_seconds);
         assert_true (object.get_string_member ("language") == "system");
+        assert_true (object.get_string_member ("container_runtime") == "auto");
 
         object.set_int_member ("poll_interval_seconds", 10);
         object.set_int_member ("max_log_lines", 500);
         object.set_string_member ("language", "es");
+        object.set_string_member ("container_runtime", "podman");
         object.set_boolean_member ("enable_notifications", false);
 
         try {
@@ -217,6 +219,7 @@ namespace Daemonette.Tests {
         assert_true (settings.poll_interval_seconds == 10);
         assert_true (settings.max_log_lines == 500);
         assert_true (settings.language == "es");
+        assert_true (settings.container_runtime == "podman");
         assert_true (!settings.enable_notifications);
 
         object.set_int_member ("poll_interval_seconds", 0);

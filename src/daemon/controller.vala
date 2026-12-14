@@ -43,6 +43,15 @@ namespace Daemonette.Daemon {
             return running;
         }
 
+        /**
+         * Applies the persisted container runtime choice (Docker, Podman, or
+         * auto) and exports the rootless Podman socket when relevant.
+         */
+        public void apply_container_runtime_settings () {
+            ContainerRuntime.configure (service_manager.settings.container_runtime);
+            ContainerRuntime.export_default_socket_environment ();
+        }
+
         public bool is_shutting_down () {
             return shutting_down;
         }
@@ -59,6 +68,7 @@ namespace Daemonette.Daemon {
             }
 
             I18n.get_instance ().set_language_mode (service_manager.settings.language);
+            apply_container_runtime_settings ();
             load_persisted_logs ();
             connect_signals ();
 

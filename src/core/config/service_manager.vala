@@ -272,6 +272,9 @@ namespace Daemonette {
             if (set_obj.has_member ("language")) {
                 settings.language = set_obj.get_string_member ("language");
             }
+            if (set_obj.has_member ("container_runtime")) {
+                settings.container_runtime = set_obj.get_string_member ("container_runtime");
+            }
         }
 
         private void deserialize_services (Json.Object root_obj) {
@@ -432,6 +435,8 @@ namespace Daemonette {
             builder.add_boolean_value (settings.autostart_on_login);
             builder.set_member_name ("language");
             builder.add_string_value (settings.language);
+            builder.set_member_name ("container_runtime");
+            builder.add_string_value (settings.container_runtime);
             builder.end_object ();
         }
 
