@@ -58,6 +58,7 @@ xvfb-run -a meson test -C %{_vpath_builddir} --print-errorlogs
 %doc README.md README.es.md
 %{_bindir}/daemonette
 %{_bindir}/daemonette-daemon
+%{_bindir}/daemonettectl
 %{_prefix}/lib/systemd/user/daemonette.service
 %{_datadir}/applications/io.github.edpmath.Daemonette.desktop
 %{_datadir}/metainfo/io.github.edpmath.Daemonette.metainfo.xml

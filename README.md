@@ -238,7 +238,8 @@ never runs as root. See [docs/daemon.md](docs/daemon.md) and
 [docs/ipc-protocol.md](docs/ipc-protocol.md) for details.
 
 > The GUI still supervises services in-process until DAE-12 integrates it with
-> the daemon, and `daemonettectl` arrives with DAE-3.
+> the daemon. `daemonettectl` already talks to the daemon; see
+> [docs/cli.md](docs/cli.md).
 
 ---
 
@@ -304,7 +305,7 @@ daemonette/
 │   │       └── paths.vala              # XDG config/state/runtime/log paths
 │   ├── ipc/                          # JSON-RPC protocol, framing and client/server (DAE-10)
 │   ├── daemon/main.vala              # Per-user daemon entry point (DAE-11)
-│   ├── cli/main.vala                 # daemonettectl entry point (DAE-3)
+│   ├── cli/                          # daemonettectl: commands, JSON output, schema (DAE-3)
 │   └── gui/                          # GTK layer
 │       ├── main.vala                 # Gtk.Application lifecycle
 │       ├── ansi_renderer.vala        # ANSI tokenizer → Gtk.TextBuffer text tags

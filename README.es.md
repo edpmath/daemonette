@@ -240,7 +240,8 @@ está deshabilitado por defecto. El socket verifica las credenciales del par con
 para más detalles.
 
 > La GUI sigue supervisando los servicios en su propio proceso hasta que DAE-12
-> la integre con el daemon; `daemonettectl` llegará con DAE-3.
+> la integre con el daemon. `daemonettectl` ya se comunica con el daemon;
+> consulta [docs/cli.md](docs/cli.md).
 
 ---
 
@@ -306,7 +307,7 @@ daemonette/
 │   │       └── paths.vala              # Rutas XDG de configuración/estado/runtime/logs
 │   ├── ipc/                          # Protocolo JSON-RPC, framing y cliente/servidor (DAE-10)
 │   ├── daemon/main.vala              # Punto de entrada del daemon de usuario (DAE-11)
-│   ├── cli/main.vala                 # Punto de entrada de daemonettectl (DAE-3)
+│   ├── cli/                          # daemonettectl: comandos, salida JSON y esquema (DAE-3)
 │   └── gui/                          # Capa GTK
 │       ├── main.vala                 # Ciclo de vida de Gtk.Application
 │       ├── ansi_renderer.vala        # Tokenizer ANSI → etiquetas de Gtk.TextBuffer

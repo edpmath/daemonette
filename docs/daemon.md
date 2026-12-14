@@ -119,8 +119,9 @@ entire service list with `config.set`.
 
 ## Current integration status
 
+`daemonettectl` is the command-line client of this daemon; its commands,
+JSON output, and exit codes are documented in [cli.md](cli.md).
+
 The GUI still starts and supervises services in-process; migrating it to the
-daemon is tracked as DAE-12. The `daemonettectl` client will be implemented in
-DAE-3. Until those land, use the protocol directly or `daemonette-daemon`
-manually. Configuration and logs already live in the shared XDG locations, so
-no migration step is needed when the clients switch over.
+daemon is tracked as DAE-12. Configuration and logs already live in the shared
+XDG locations, so no migration step is needed when it switches over.

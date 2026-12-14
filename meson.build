@@ -114,14 +114,24 @@ daemon_sources = files(
 # CLI layer. daemonettectl is implemented in DAE-3; it already links only
 # against core/ipc so the build proves the CLI package does not need GTK.
 # ------------------------------------------------------------------------------
+cli_sources = files(
+  'src/cli/cli_version.vala',
+  'src/cli/cli_options.vala',
+  'src/cli/cli_output.vala',
+  'src/cli/cli_client.vala',
+  'src/cli/commands.vala',
+  'src/cli/schema.vala',
+  'src/cli/main.vala',
+)
+
 if cli_enabled
-  executable('daemonettectl',
-    core_sources + ipc_sources + files('src/cli/main.vala'),
+  cli_exe = executable('daemonettectl',
+    core_sources + ipc_sources + cli_sources,
     dependencies : ipc_deps,
     c_args : [app_version_arg],
-    install : false)
+    install : true)
 
-  executable('daemonette-daemon',
+  daemon_exe = executable('daemonette-daemon',
     core_sources + ipc_sources + daemon_sources + files('src/daemon/main.vala'),
     dependencies : ipc_deps,
     c_args : [app_version_arg],
@@ -136,6 +146,23 @@ if cli_enabled
 
   install_data(daemonette_systemd_unit,
     install_dir : get_option('prefix') / 'lib/systemd/user')
+
+  cli_test_sources = files(
+    'tests/support/test_utils.vala',
+    'tests/cli/test_cli.vala',
+    'tests/cli/runner.vala',
+  )
+
+  cli_test_exe = executable('daemonettectl-tests', cli_test_sources,
+    dependencies : ipc_deps)
+
+  test('cli', cli_test_exe,
+    env : [
+      'DAEMONETTECTL_BIN=' + cli_exe.full_path(),
+      'DAEMONETTE_DAEMON_BIN=' + daemon_exe.full_path(),
+    ],
+    is_parallel : false,
+    timeout : 180)
 endif
 
 # ------------------------------------------------------------------------------

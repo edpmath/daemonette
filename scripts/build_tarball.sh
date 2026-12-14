@@ -27,6 +27,9 @@ chmod 0755 "${STAGING_DIR}/bin/daemonette"
 cp "${BUILD_DIR}/daemonette-daemon" "${STAGING_DIR}/bin/"
 chmod 0755 "${STAGING_DIR}/bin/daemonette-daemon"
 
+cp "${BUILD_DIR}/daemonettectl" "${STAGING_DIR}/bin/"
+chmod 0755 "${STAGING_DIR}/bin/daemonettectl"
+
 mkdir -p "${STAGING_DIR}/share/systemd/user"
 # Ship the template so install.sh can substitute the user's PREFIX; the
 # configured unit baked into the build tree targets the build prefix.

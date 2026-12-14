@@ -8,6 +8,7 @@ echo "==> Installing Daemonette to ${PREFIX}..."
 install -d "${PREFIX}/bin"
 install -m 0755 "${DIR}/bin/daemonette" "${PREFIX}/bin/daemonette"
 install -m 0755 "${DIR}/bin/daemonette-daemon" "${PREFIX}/bin/daemonette-daemon"
+install -m 0755 "${DIR}/bin/daemonettectl" "${PREFIX}/bin/daemonettectl"
 
 install -d "${PREFIX}/lib/systemd/user"
 sed "s|@BINDIR@|${PREFIX}/bin|g" \

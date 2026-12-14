@@ -1,31 +1,35 @@
 /* src/cli/main.vala
- * daemonettectl entry point. The daemon client is implemented in DAE-3.
+ * daemonettectl entry point: a GTK-free client of the per-user daemon.
  */
 
 namespace Daemonette.Cli {
 
-    [CCode (cname = "APP_VERSION")]
-    private extern const string APP_VERSION;
-
     public static int main (string[] args) {
-        if ("--version" in args) {
+        var options = new GlobalOptions ();
+        string? parse_error = options.parse (args);
+        var output = new CliOutput (options.json_output, options.no_color, options.quiet);
+
+        if (parse_error != null) {
+            output.print_error ((int) Ipc.ErrorCode.INVALID_PARAMS, parse_error, ExitCode.USAGE);
+            return (int) ExitCode.USAGE;
+        }
+
+        if (options.show_version) {
             stdout.printf ("daemonettectl %s\n", APP_VERSION);
-            return 0;
+            return (int) ExitCode.OK;
         }
 
-        if ("--help" in args) {
-            print_help ();
-            return 0;
+        if (options.show_help) {
+            output.print_global_help ();
+            return (int) ExitCode.OK;
         }
 
-        stderr.printf ("daemonettectl: the daemon client is not implemented yet (DAE-3).\n");
-        return 4;
-    }
+        if (options.remaining.size == 0) {
+            output.print_global_help ();
+            return (int) ExitCode.USAGE;
+        }
 
-    private static void print_help () {
-        stdout.printf ("Usage: daemonettectl [OPTION]\n");
-        stdout.printf ("\n");
-        stdout.printf ("  --version   Print version and exit\n");
-        stdout.printf ("  --help      Print this help and exit\n");
+        var runner = new CommandRunner (options, output);
+        return runner.run (options.remaining);
     }
 }
