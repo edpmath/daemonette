@@ -237,6 +237,15 @@ default. The socket verifies peer credentials with `SO_PEERCRED`; the daemon
 never runs as root. See [docs/daemon.md](docs/daemon.md) and
 [docs/ipc-protocol.md](docs/ipc-protocol.md) for details.
 
+Distribution packages:
+
+| Package | Contents |
+| --- | --- |
+| `daemonette-cli` | daemon, `daemonettectl`, systemd user unit (no GTK) |
+| `daemonette` | GTK GUI; depends on `daemonette-cli` |
+| `daemonette-full` | everything in one package; provides and conflicts with the split packages |
+| `daemonette-<version>-linux-<arch>.tar.gz` | portable bundle; `install.sh [--cli-only\|--gui-only]` |
+
 > The GUI and `daemonettectl` are both clients of the daemon, so they share one
 > state: closing the GUI window leaves services running. See
 > [docs/cli.md](docs/cli.md) for the command-line client.

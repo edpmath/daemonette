@@ -1,0 +1,21 @@
+Package: daemonette-cli
+# Placeholder: scripts/build_deb.sh strips comment lines and injects the real
+# version from meson.build into the staged control at packaging time.
+Version: 0.0.0
+Section: devel
+Priority: optional
+Architecture: amd64
+Maintainer: Elias Peraza <edpmath@users.noreply.github.com>
+Depends: libc6 (>= 2.34), libglib2.0-0t64 | libglib2.0-0 (>= 2.76), libjson-glib-1.0-0 (>= 1.8), libgee-0.8-2 (>= 0.20)
+Recommends: systemd
+Breaks: daemonette (<< @VERSION@)
+Replaces: daemonette (<< @VERSION@)
+Installed-Size: 1024
+Homepage: https://github.com/edpmath/daemonette
+Description: Daemonette headless daemon and command-line client
+ The per-user Daemonette supervisor (daemonette-daemon) owns service
+ processes, configuration, metrics, and logs, with a systemd user unit
+ included. The daemonettectl client controls it over a Unix socket.
+ .
+ This package has no GTK, AppIndicator, or display dependency, so it works on
+ headless servers as well as desktop sessions.

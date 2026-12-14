@@ -4,7 +4,7 @@ Name:           daemonette
 # real version declared in meson.build — the single source of truth.
 Version:        1.0.0
 Release:        1%{?dist}
-Summary:        Lightweight system tray process and service manager for developers
+Summary:        Daemonette GUI - GTK system tray client for the per-user daemon
 License:        MIT
 URL:            https://github.com/edpmath/daemonette
 Source0:        %{name}-%{version}.tar.gz
@@ -21,17 +21,54 @@ BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
 BuildRequires:  xorg-x11-server-Xvfb
 
+Requires:       daemonette-cli = %{version}-%{release}
+Requires:       gtk3
+Requires:       libayatana-appindicator-gtk3
+
+%description
+Daemonette is an ultra-lightweight process manager for Linux, designed for
+software developers and system administrators. This package installs the GTK
+system tray GUI (AppIndicator). The GUI is a client of the per-user daemon
+provided by daemonette-cli: it displays shared state and sends commands over
+the control socket instead of owning service processes.
+
+%package cli
+Summary:        Daemonette headless daemon and command-line client
+Requires:       glib2
+Requires:       json-glib
+Requires:       libgee
+Recommends:     systemd
+# Takes over the daemon, CLI, and unit files from the old monolithic package.
+Obsoletes:      daemonette < %{version}-%{release}
+
+%description cli
+The per-user Daemonette supervisor (daemonette-daemon) owns service
+processes, configuration, metrics, and logs, and ships the systemd user unit.
+The daemonettectl client controls it over a Unix socket.
+ .
+ This package has no GTK, AppIndicator, or display dependency, so it works on
+headless servers as well as desktop sessions.
+
+%package full
+Summary:        Daemonette full bundle (GUI, daemon, and CLI)
+Provides:       daemonette = %{version}-%{release}
+Provides:       daemonette-cli = %{version}-%{release}
+Conflicts:      daemonette
+Conflicts:      daemonette-cli
+Obsoletes:      daemonette < %{version}-%{release}
+Obsoletes:      daemonette-cli < %{version}-%{release}
 Requires:       gtk3
 Requires:       libayatana-appindicator-gtk3
 Requires:       json-glib
 Requires:       libgee
+Recommends:     systemd
 
-%description
-Daemonette is an ultra-lightweight desktop process manager for Linux,
-designed for software developers and system administrators. It lives in
-the system tray (AppIndicator) and provides instant access, status monitoring,
-and control over local development servers, background watchers, and
-microservices with near-zero memory footprint (~6 MB private RAM).
+%description full
+Installs the GTK GUI, the per-user daemon, the daemonettectl client, and the
+systemd user unit in a single package. It provides and replaces both
+daemonette and daemonette-cli, so one daemonette-full install covers every
+use case. Use the split packages instead when you want only the headless
+daemon and CLI.
 
 %prep
 %autosetup
@@ -54,6 +91,19 @@ export NO_AT_BRIDGE=1
 xvfb-run -a meson test -C %{_vpath_builddir} --print-errorlogs
 
 %files
+%license LICENSE
+%doc README.md README.es.md
+%{_bindir}/daemonette
+%{_datadir}/applications/io.github.edpmath.Daemonette.desktop
+%{_datadir}/metainfo/io.github.edpmath.Daemonette.metainfo.xml
+%{_datadir}/icons/hicolor/*/apps/daemonette.png
+
+%files cli
+%{_bindir}/daemonette-daemon
+%{_bindir}/daemonettectl
+%{_prefix}/lib/systemd/user/daemonette.service
+
+%files full
 %license LICENSE
 %doc README.md README.es.md
 %{_bindir}/daemonette

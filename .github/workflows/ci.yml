@@ -63,6 +63,31 @@ jobs:
         run: |
           make tarball
 
+      - name: Verify split and full .deb packages
+        run: |
+          set -euo pipefail
+
+          # The full bundle installs everything and conflicts with the splits.
+          sudo apt-get install -y ./build/daemonette-full_*.deb
+          daemonettectl --version
+          daemonette-daemon --version
+          systemd-analyze verify /usr/lib/systemd/user/daemonette.service
+          daemonettectl schema --json | python3 -m json.tool > /dev/null
+          sudo apt-get remove -y daemonette-full
+
+          # The CLI package must not drag GTK in.
+          sudo apt-get install -y ./build/daemonette-cli_*.deb
+          if ldd /usr/bin/daemonettectl | grep -iE 'gtk|ayatana|pango'; then
+            echo "GTK leaked into the daemonette-cli package" >&2
+            exit 1
+          fi
+
+          # The GUI package depends on the CLI package.
+          sudo apt-get install -y ./build/daemonette_*.deb
+          daemonette --version
+          dpkg -s daemonette-cli > /dev/null
+          sudo apt-get remove -y daemonette daemonette-cli
+
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
@@ -171,6 +196,35 @@ jobs:
           find ~/rpmbuild/RPMS -name '*.rpm' \
             ! -name '*debuginfo*' ! -name '*debugsource*' \
             -exec cp '{}' dist/ \;
+
+      - name: Verify split and full RPM packages
+        run: |
+          set -euo pipefail
+
+          if ! command -v systemd-analyze > /dev/null 2>&1; then
+            dnf install -y systemd
+          fi
+
+          # The full bundle installs everything and conflicts with the splits.
+          dnf install -y dist/daemonette-full-*.rpm
+          daemonettectl --version
+          daemonette-daemon --version
+          systemd-analyze verify /usr/lib/systemd/user/daemonette.service
+          daemonettectl schema --json | python3 -m json.tool > /dev/null
+          dnf remove -y daemonette-full
+
+          # The CLI package must not drag GTK in.
+          dnf install -y dist/daemonette-cli-*.rpm
+          if ldd /usr/bin/daemonettectl | grep -iE 'gtk|ayatana|pango'; then
+            echo "GTK leaked into the daemonette-cli package" >&2
+            exit 1
+          fi
+
+          # The GUI package depends on the CLI package.
+          dnf install -y dist/daemonette-[0-9]*.rpm
+          daemonette --version
+          rpm -q daemonette-cli > /dev/null
+          dnf remove -y daemonette daemonette-cli
 
       - name: Upload .rpm artifact
         uses: actions/upload-artifact@v4

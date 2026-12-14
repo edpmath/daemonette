@@ -1,0 +1,21 @@
+Package: daemonette-full
+# Placeholder: scripts/build_deb.sh strips comment lines and injects the real
+# version from meson.build into the staged control at packaging time.
+Version: 0.0.0
+Section: devel
+Priority: optional
+Architecture: amd64
+Maintainer: Elias Peraza <edpmath@users.noreply.github.com>
+Provides: daemonette, daemonette-cli
+Conflicts: daemonette, daemonette-cli
+Replaces: daemonette, daemonette-cli
+Depends: libc6 (>= 2.34), libglib2.0-0t64 | libglib2.0-0 (>= 2.76), libgtk-3-0t64 | libgtk-3-0 (>= 3.24), libayatana-appindicator3-1 (>= 0.5.90), libjson-glib-1.0-0 (>= 1.8), libgee-0.8-2 (>= 0.20)
+Recommends: systemd
+Installed-Size: 2048
+Homepage: https://github.com/edpmath/daemonette
+Description: Daemonette full bundle (GUI, daemon, and CLI)
+ Installs the GTK GUI, the per-user daemon, the daemonettectl client, and the
+ systemd user unit in a single package. It provides and replaces both
+ daemonette and daemonette-cli, so a single daemonette-full install covers
+ every use case. Use the split packages instead when you want only the
+ headless daemon and CLI.

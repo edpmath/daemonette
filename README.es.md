@@ -239,6 +239,15 @@ está deshabilitado por defecto. El socket verifica las credenciales del par con
 [docs/daemon.md](docs/daemon.md) y [docs/ipc-protocol.md](docs/ipc-protocol.md)
 para más detalles.
 
+Paquetes de distribución:
+
+| Paquete | Contenido |
+| --- | --- |
+| `daemonette-cli` | daemon, `daemonettectl` y unidad systemd de usuario (sin GTK) |
+| `daemonette` | GUI GTK; depende de `daemonette-cli` |
+| `daemonette-full` | todo en un solo paquete; proporciona y entra en conflicto con los paquetes split |
+| `daemonette-<version>-linux-<arch>.tar.gz` | bundle portable; `install.sh [--cli-only\|--gui-only]` |
+
 > La GUI y `daemonettectl` son clientes del daemon, así que comparten un único
 > estado: cerrar la ventana de la GUI deja los servicios en ejecución. Consulta
 > [docs/cli.md](docs/cli.md) para el cliente de línea de comandos.

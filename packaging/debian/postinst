@@ -8,6 +8,11 @@ if [ "$1" = "configure" ]; then
     if which update-desktop-database >/dev/null 2>&1; then
         update-desktop-database -q /usr/share/applications || true
     fi
+    # The user unit is new or changed. This runs as root during install, so
+    # there may be no user manager to talk to; the user enables it later.
+    if which systemctl >/dev/null 2>&1; then
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+    fi
 fi
 
 exit 0

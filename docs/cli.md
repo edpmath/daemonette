@@ -7,7 +7,8 @@ and never links GTK or AppIndicator.
 
 The daemon must be running (`systemctl --user start daemonette.service`, or
 `daemonette-daemon` in the foreground). When it is not reachable the CLI exits
-with code `3` and explains how to start it.
+with code `3` and explains how to start it. `daemonettectl` and the daemon ship
+in the `daemonette-cli` package, which has no GTK dependency.
 
 ## Usage
 
