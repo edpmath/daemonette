@@ -587,6 +587,8 @@ namespace Daemonette.Cli {
             stdout.printf ("  stop SERVICE         Stop a service\n");
             stdout.printf ("  restart SERVICE      Restart a service\n");
             stdout.printf ("  stop-all             Stop every running service\n");
+            stdout.printf ("  stack start|stop STACK\n");
+            stdout.printf ("                       Start or stop every service in a stack\n");
             stdout.printf ("  logs SERVICE [-f]    Show logs, optionally follow new lines\n");
             stdout.printf ("  top                  Running services with CPU and memory\n");
             stdout.printf ("  add                  Register a service\n");

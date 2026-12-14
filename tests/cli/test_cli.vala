@@ -254,6 +254,17 @@ namespace Daemonette.Tests {
     }
 
     private static void stop_all_and_remove (string socket) {
+        var stack_stop = run_cli ({ "--socket", socket, "stack", "stop", "cli" });
+        assert_exit (stack_stop, 0);
+        assert_true (wait_for_status (socket, "srv_cli_test", "stopped"));
+
+        var stack_start = run_cli ({ "--socket", socket, "--json", "stack", "start", "cli" });
+        assert_exit (stack_start, 0);
+        assert_true (wait_for_status (socket, "srv_cli_test", "running"));
+
+        var bad_stack = run_cli ({ "--socket", socket, "stack", "bounce", "cli" });
+        assert_exit (bad_stack, 2);
+
         var stop_all = run_cli ({ "--socket", socket, "--json", "stop-all" });
         assert_exit (stop_all, 0);
         assert_true (stop_all.stdout_text.contains ("srv_cli_test"));

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Daemonette Logo" width="128" height="128">
+  <img src="assets/logo-64.png" alt="Daemonette Logo" width="64" height="64">
 </p>
 
 <h1 align="center">Daemonette</h1>
@@ -245,6 +245,15 @@ Distribution packages:
 | `daemonette` | GTK GUI; depends on `daemonette-cli` |
 | `daemonette-full` | everything in one package; provides and conflicts with the split packages |
 | `daemonette-<version>-linux-<arch>.tar.gz` | portable bundle; `install.sh [--cli-only\|--gui-only]` |
+
+### Agent skill
+
+`skills/daemonettectl/SKILL.md` is a portable agent skill for driving the CLI
+safely (register, start, stop, restart, logs, stacks, and error handling). Copy
+or symlink the folder into your agent's skills directory, for example
+`~/.config/opencode/skills/daemonettectl` or `.opencode/skills/daemonettectl`
+inside a project. The skill treats `daemonettectl schema --json` as the
+authoritative contract.
 
 > The GUI and `daemonettectl` are both clients of the daemon, so they share one
 > state: closing the GUI window leaves services running. See

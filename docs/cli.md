@@ -23,6 +23,7 @@ daemonettectl [GLOBAL OPTIONS] COMMAND [ARGS]
 | `stop SERVICE` | Stop a service gracefully. |
 | `restart SERVICE` | Restart a service. |
 | `stop-all` | Stop every running service. |
+| `stack start\|stop STACK` | Start or stop every service in a stack. |
 | `logs SERVICE [-f] [--limit N] [-t]` | Print buffered logs; `-f` follows new lines until interrupted. |
 | `top` | Running services sorted by CPU usage. |
 | `add [OPTIONS]` | Register a service. |

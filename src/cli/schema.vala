@@ -124,6 +124,14 @@ namespace Daemonette.Cli {
             set_output (stop_all, "A summary line.",
                 "{\"stopped\": [id], \"failed\": [id]}");
 
+            var stack = command ("stack", {},
+                "Start or stop every service in a stack.",
+                "daemonettectl stack start|stop STACK", true, true);
+            add_argument (stack, "ACTION", true, "start or stop.");
+            add_argument (stack, "STACK", true, "Stack (project) name.");
+            set_output (stack, "A summary line.",
+                "{\"services\": [ServiceSnapshot]}");
+
             var logs = command ("logs", {},
                 "Print buffered logs, optionally following new lines.",
                 "daemonettectl logs SERVICE [-f|--follow] [--limit N] [-t|--timestamps]", true, false);
@@ -179,6 +187,7 @@ namespace Daemonette.Cli {
             array.add_element (node (stop));
             array.add_element (node (restart));
             array.add_element (node (stop_all));
+            array.add_element (node (stack));
             array.add_element (node (logs));
             array.add_element (node (top));
             array.add_element (node (add));

@@ -118,6 +118,7 @@ Thumbs.db
 # Agents
 .agents
 .opencode
+opencode.json*
 AGENTS.md
 
 # --- Project-specific Exclusions ---

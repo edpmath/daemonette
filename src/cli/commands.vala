@@ -34,6 +34,8 @@ namespace Daemonette.Cli {
                     return run_restart (args);
                 case "stop-all":
                     return run_stop_all (args);
+                case "stack":
+                    return run_stack (args);
                 case "logs":
                     return run_logs (args);
                 case "top":
@@ -304,6 +306,52 @@ namespace Daemonette.Cli {
             }
 
             return failed.get_length () == 0 ? 0 : (int) ExitCode.ERROR;
+        }
+
+        private int run_stack (Gee.ArrayList<string> args) {
+            string? action = positional (args, 0);
+            string? stack = positional (args, 1);
+            if (action == null || stack == null) {
+                return usage_error ("stack requires an action and a stack name: stack start|stop STACK");
+            }
+
+            int unknown = check_unknown_flags (args, "stack");
+            if (unknown != 0) {
+                return unknown;
+            }
+
+            string method;
+            switch (action) {
+                case "start":
+                    method = Ipc.Methods.SERVICES_STACK_START;
+                    break;
+                case "stop":
+                    method = Ipc.Methods.SERVICES_STACK_STOP;
+                    break;
+                default:
+                    return usage_error ("Unknown stack action '%s'; use start or stop".printf (action));
+            }
+
+            var params = stack_params (stack);
+            if (options.dry_run) {
+                return print_dry_run (method, params);
+            }
+
+            int exit_code;
+            var result = call_daemon (method, params, out exit_code);
+            if (result == null) {
+                return exit_code;
+            }
+            if (options.json_output) {
+                output.print_json (result);
+                return 0;
+            }
+
+            var services = CliOutput.json_array (result, "services");
+            int count = services != null ? (int) services.get_length () : 0;
+            output.info ("%s stack '%s' (%d service(s)).".printf (
+                action == "start" ? "Started" : "Stopped", stack, count));
+            return 0;
         }
 
         /* -----------------------------------------------------------------
@@ -979,6 +1027,12 @@ namespace Daemonette.Cli {
                     "%s must contain a JSON object".printf (path), ExitCode.INVALID_INPUT);
             }
             return object;
+        }
+
+        private static Json.Object stack_params (string stack) {
+            var params = new Json.Object ();
+            params.set_string_member ("stack", stack);
+            return params;
         }
 
         private static bool parse_non_negative_int (string raw, out int value) {
