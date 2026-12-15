@@ -144,6 +144,9 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: fedora:latest
+      # Podman needs elevated privileges to run inside the CI container;
+      # without them `docker compose` cannot even re-exec.
+      options: --privileged
 
     steps:
       - name: Checkout repository
