@@ -108,6 +108,7 @@ endif
 # and logs; it links only against core/ipc and never against GTK.
 # ------------------------------------------------------------------------------
 daemon_sources = files(
+  'src/daemon/daemon_options.vala',
   'src/daemon/log_store.vala',
   'src/daemon/handler.vala',
   'src/daemon/controller.vala',
@@ -117,15 +118,15 @@ daemon_sources = files(
 # CLI layer. daemonettectl is implemented in DAE-3; it already links only
 # against core/ipc so the build proves the CLI package does not need GTK.
 # ------------------------------------------------------------------------------
-cli_sources = files(
+cli_lib_sources = files(
   'src/cli/cli_version.vala',
   'src/cli/cli_options.vala',
   'src/cli/cli_output.vala',
   'src/cli/cli_client.vala',
   'src/cli/commands.vala',
   'src/cli/schema.vala',
-  'src/cli/main.vala',
 )
+cli_sources = cli_lib_sources + files('src/cli/main.vala')
 
 if cli_enabled
   cli_exe = executable('daemonettectl',
@@ -150,14 +151,18 @@ if cli_enabled
   install_data(daemonette_systemd_unit,
     install_dir : get_option('prefix') / 'lib/systemd/user')
 
-  cli_test_sources = files(
+  cli_test_sources = core_sources + ipc_sources + cli_lib_sources + files(
     'tests/support/test_utils.vala',
     'tests/cli/test_cli.vala',
+    'tests/cli/test_cli_options.vala',
+    'tests/cli/test_cli_output.vala',
+    'tests/cli/test_cli_schema.vala',
     'tests/cli/runner.vala',
   )
 
   cli_test_exe = executable('daemonettectl-tests', cli_test_sources,
-    dependencies : ipc_deps)
+    dependencies : ipc_deps,
+    c_args : [app_version_arg])
 
   test('cli', cli_test_exe,
     env : [
@@ -207,6 +212,7 @@ test('ipc', ipc_test_exe, is_parallel : false)
 daemon_test_sources = core_sources + ipc_sources + daemon_sources + files(
   'tests/support/test_utils.vala',
   'tests/daemon/test_daemon_json.vala',
+  'tests/daemon/test_daemon_options.vala',
   'tests/daemon/test_log_store.vala',
   'tests/daemon/test_daemon_controller.vala',
   'tests/daemon/runner.vala',
@@ -222,6 +228,7 @@ if gui_enabled
     'tests/support/test_utils.vala',
     'tests/gui/test_ansi_renderer.vala',
     'tests/gui/test_service_editor_dialog.vala',
+    'tests/gui/test_daemon_bridge.vala',
     'tests/gui/runner.vala',
   )
 

@@ -8,6 +8,9 @@ namespace Daemonette.Tests {
         GLib.Test.init (ref args);
 
         register_cli_tests ();
+        register_cli_options_tests ();
+        register_cli_output_tests ();
+        register_cli_schema_tests ();
 
         return GLib.Test.run ();
     }

@@ -261,6 +261,22 @@ namespace Daemonette.Tests {
         var top = run_cli ({ "--socket", socket, "--json", "top" });
         assert_exit (top, 0);
         assert_true (top.stdout_text.contains ("srv_cli_test"));
+
+        var limited = run_cli ({ "--socket", socket, "--json", "logs", "srv_cli_test",
+            "--limit", "5" });
+        assert_exit (limited, 0);
+
+        var stamped = run_cli ({ "--socket", socket, "logs", "srv_cli_test", "--timestamps" });
+        assert_exit (stamped, 0);
+        assert_true (stamped.stdout_text.contains ("["));
+
+        var dry_start = run_cli ({ "--socket", socket, "--dry-run", "start", "srv_cli_test" });
+        assert_exit (dry_start, 0);
+        assert_true (dry_start.stdout_text.contains ("services.start"));
+
+        var dry_stop = run_cli ({ "--socket", socket, "--dry-run", "stop", "srv_cli_test" });
+        assert_exit (dry_stop, 0);
+        assert_true (dry_stop.stdout_text.contains ("services.stop"));
     }
 
     /**
@@ -300,6 +316,20 @@ namespace Daemonette.Tests {
         assert_exit (stop_all, 0);
         assert_true (stop_all.stdout_text.contains ("srv_cli_test"));
         assert_true (wait_for_status (socket, "srv_cli_test", "stopped"));
+
+        var patch_file = GLib.Path.build_filename (GLib.Environment.get_tmp_dir (),
+            "daemonette_cli_patch_%d.json".printf ((int) Posix.getpid ()));
+        try {
+            GLib.FileUtils.set_contents (patch_file, "{\"name\":\"CLI From File\"}");
+        } catch (GLib.FileError e) {
+            GLib.error ("Could not write the CLI patch file: %s", e.message);
+        }
+        var updated = run_cli ({ "--socket", socket, "--json", "update",
+            "srv_cli_test", "--file", patch_file });
+        assert_exit (updated, 0);
+        assert_true (parse_json (updated.stdout_text)
+            .get_object_member ("service").get_string_member ("name") == "CLI From File");
+        GLib.FileUtils.unlink (patch_file);
 
         var dry_run = run_cli ({ "--socket", socket, "--dry-run",
             "remove", "srv_cli_test" });

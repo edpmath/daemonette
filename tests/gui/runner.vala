@@ -12,6 +12,7 @@ namespace Daemonette.Tests {
 
         register_ansi_renderer_tests ();
         register_service_editor_dialog_tests ();
+        register_daemon_bridge_tests ();
 
         return GLib.Test.run ();
     }

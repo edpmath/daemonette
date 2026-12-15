@@ -18,6 +18,144 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/ipc/server_client/reconnect_and_resubscribe", test_reconnect_and_resubscribe);
         GLib.Test.add_func ("/ipc/server_client/handshake_records_client_info", test_handshake_records_client_info);
         GLib.Test.add_func ("/ipc/server_client/connection_is_released", test_connection_is_released);
+        GLib.Test.add_func ("/ipc/server_client/client_timeout", test_client_timeout);
+        GLib.Test.add_func ("/ipc/server_client/oversized_frame_closes_connection", test_oversized_frame_closes_connection);
+        GLib.Test.add_func ("/ipc/server_client/stale_socket_is_replaced", test_stale_socket_is_replaced);
+        GLib.Test.add_func ("/ipc/server_client/socket_path_too_long", test_socket_path_too_long);
+        GLib.Test.add_func ("/ipc/server_client/call_without_connection", test_call_without_connection);
+    }
+
+    private void test_client_timeout () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_ipc_timeout_XXXXXX");
+        string socket_path = make_socket_path (tmp_dir);
+        var server = start_test_server (socket_path);
+        var client = new Ipc.IpcClient (socket_path);
+        assert_true (connect_client (client));
+        client.request_timeout_ms = 50;
+
+        Ipc.RpcError? call_error = null;
+        bool replied = false;
+        var loop = new GLib.MainLoop ();
+        client.call ("test.slow", null, (node, error) => {
+            call_error = error;
+            replied = true;
+            loop.quit ();
+        });
+        run_loop_with_timeout (loop, 5000);
+
+        assert_true (replied);
+        assert_true (call_error != null);
+        if (call_error != null) {
+            assert_true (call_error.code == (int) Ipc.ErrorCode.CLIENT_TIMEOUT);
+        }
+
+        // The late reply must be ignored without a protocol error.
+        bool protocol_failed = false;
+        client.protocol_error.connect (() => {
+            protocol_failed = true;
+        });
+        pump_main_loop (400);
+        assert_false (protocol_failed);
+
+        client.close ();
+        server.stop ();
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
+    }
+
+    private void test_oversized_frame_closes_connection () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_ipc_oversize_XXXXXX");
+        string socket_path = make_socket_path (tmp_dir);
+        var server = start_test_server (socket_path);
+
+        var socket_client = new GLib.SocketClient ();
+        socket_client.set_family (GLib.SocketFamily.UNIX);
+        socket_client.set_timeout (5);
+
+        GLib.SocketConnection socket;
+        try {
+            socket = socket_client.connect (new GLib.UnixSocketAddress (socket_path));
+        } catch (GLib.Error e) {
+            GLib.error ("Could not open oversized-frame socket: %s", e.message);
+        }
+
+        var payload = new uint8[Ipc.MAX_FRAME_BYTES + 16];
+        for (uint index = 0; index < payload.length; index++) {
+            payload[index] = 'a';
+        }
+
+        // The server reads on the same main loop, so the write must be async
+        // too; a blocking write could deadlock before the overflow is seen.
+        var input = new GLib.DataInputStream (socket.get_input_stream ());
+        string? line = null;
+        var loop = new GLib.MainLoop ();
+        write_payload.begin (socket.get_output_stream (), payload, () => {
+            read_raw_line.begin (input, (object, result) => {
+                line = read_raw_line.end (result);
+                loop.quit ();
+            });
+        });
+        run_loop_with_timeout (loop, 5000);
+        assert_null (line);
+
+        try {
+            socket.close (null);
+        } catch (GLib.Error e) {
+            // Already closed by the server.
+        }
+        server.stop ();
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
+    }
+
+    private void test_stale_socket_is_replaced () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_ipc_stale_XXXXXX");
+        string socket_path = make_socket_path (tmp_dir);
+
+        // Bind without listening, then close: the socket file stays behind.
+        try {
+            var stale = new GLib.Socket (GLib.SocketFamily.UNIX, GLib.SocketType.STREAM,
+                GLib.SocketProtocol.DEFAULT);
+            stale.bind (new GLib.UnixSocketAddress (socket_path), true);
+            stale.close ();
+        } catch (GLib.Error e) {
+            GLib.error ("Could not create a stale socket: %s", e.message);
+        }
+        assert_true (GLib.FileUtils.test (socket_path, GLib.FileTest.EXISTS));
+
+        var server = start_test_server (socket_path);
+        assert_true (server.running);
+
+        server.stop ();
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
+    }
+
+    private void test_socket_path_too_long () {
+        string long_path = "/tmp/" + string.nfill (120, 'x') + ".sock";
+        var server = new Ipc.IpcServer (long_path);
+
+        bool failed = false;
+        try {
+            server.start ();
+        } catch (GLib.Error e) {
+            failed = e.message.contains ("exceeds");
+        }
+        assert_true (failed);
+    }
+
+    private void test_call_without_connection () {
+        var client = new Ipc.IpcClient ("/tmp/daemonette-does-not-exist.sock");
+        Ipc.RpcError? call_error = null;
+        bool replied = false;
+        client.call ("system.ping", null, (node, error) => {
+            call_error = error;
+            replied = true;
+        });
+
+        // The error is delivered synchronously, without a main loop.
+        assert_true (replied);
+        assert_true (call_error != null);
+        if (call_error != null) {
+            assert_true (call_error.code == (int) Ipc.ErrorCode.CLIENT_NOT_CONNECTED);
+        }
     }
 
     /**
@@ -118,6 +256,17 @@ namespace Daemonette.Tests {
                 result.set_string_member ("value",
                     Ipc.JsonRpc.optional_string (request.params, "value") ?? "");
                 connection.reply (request, result);
+                return;
+            }
+
+            // Replies after a delay so tests can exercise client timeouts.
+            if (request.method == "test.slow") {
+                GLib.Timeout.add (300, () => {
+                    var result = new Json.Object ();
+                    result.set_string_member ("late", "reply");
+                    connection.reply (request, result);
+                    return GLib.Source.REMOVE;
+                });
                 return;
             }
 
@@ -353,6 +502,15 @@ namespace Daemonette.Tests {
         client.close ();
         server.stop ();
         TestUtils.remove_test_directory_and_contents (tmp_dir);
+    }
+
+    private static async void write_payload (GLib.OutputStream output, uint8[] payload) {
+        size_t written = 0;
+        try {
+            yield output.write_all_async (payload, GLib.Priority.DEFAULT, null, out written);
+        } catch (GLib.Error e) {
+            // The server closes the connection once the frame overflows.
+        }
     }
 
     private static async string? read_raw_line (GLib.DataInputStream input) {

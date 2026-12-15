@@ -167,6 +167,24 @@ namespace Daemonette {
             metrics_updated ();
         }
 
+        /**
+         * Feeds one daemon event into the model, exactly as the IPC client
+         * would. Public so tests and future transports can drive the bridge
+         * without a socket.
+         */
+        public void ingest_event (string event_name, Json.Object event_params) {
+            on_event (event_name, event_params);
+        }
+
+        /**
+         * Feeds one log event into the model. Public for the same reason as
+         * ingest_event ().
+         */
+        public void ingest_log (string service_id, string text, bool is_stderr,
+                                string timestamp) {
+            on_log_event (service_id, text, is_stderr, timestamp);
+        }
+
         private void on_event (string event_name, Json.Object event_params) {
             if (event_name == Ipc.Events.SERVICE) {
                 handle_service_event (event_params);

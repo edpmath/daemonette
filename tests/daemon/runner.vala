@@ -8,6 +8,7 @@ namespace Daemonette.Tests {
         GLib.Test.init (ref args);
 
         register_daemon_json_tests ();
+        register_daemon_options_tests ();
         register_log_store_tests ();
         register_daemon_controller_tests ();
 
