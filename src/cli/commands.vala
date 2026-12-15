@@ -540,17 +540,6 @@ namespace Daemonette.Cli {
         }
 
         private int run_update (Gee.ArrayList<string> args) {
-            string? reference = positional (args, 0);
-            if (reference == null) {
-                return usage_error ("update requires a service id or name");
-            }
-
-            int exit_code;
-            var id = resolve_service (reference, out exit_code);
-            if (id == null) {
-                return exit_code;
-            }
-
             bool present;
             string? file = take_option (args, "--file", out present);
             Json.Object patch = new Json.Object ();
@@ -565,14 +554,28 @@ namespace Daemonette.Cli {
                 patch = parsed;
             }
 
-            collect_environment (args, patch, id);
+            // Consume every option before resolving the positional reference
+            // so "update --name X SERVICE" works like "update SERVICE --name X".
+            var env_assignments = take_all_options (args, "--env");
             apply_service_options (args, patch, false);
-            patch.set_string_member ("id", id);
 
+            string? reference = positional (args, 0);
+            if (reference == null) {
+                return usage_error ("update requires a service id or name");
+            }
             int unknown = check_unknown_flags (args, "update");
             if (unknown != 0) {
                 return unknown;
             }
+
+            int exit_code;
+            var id = resolve_service (reference, out exit_code);
+            if (id == null) {
+                return exit_code;
+            }
+
+            merge_environment (env_assignments, patch, id);
+            patch.set_string_member ("id", id);
 
             var params = new Json.Object ();
             params.set_member ("service", Ipc.JsonRpc.object_to_node (patch));
@@ -623,15 +626,16 @@ namespace Daemonette.Cli {
         }
 
         private int run_duplicate (Gee.ArrayList<string> args) {
-            string? reference = positional (args, 0);
-            if (reference == null) {
-                return usage_error ("duplicate requires a service id or name");
-            }
-
             bool present;
             string? name = take_option (args, "--name", out present);
             if (present && name == null) {
                 return usage_error ("--name requires a value");
+            }
+
+            // Resolve the positional reference only after options were removed.
+            string? reference = positional (args, 0);
+            if (reference == null) {
+                return usage_error ("duplicate requires a service id or name");
             }
             int unknown = check_unknown_flags (args, "duplicate");
             if (unknown != 0) {
@@ -661,17 +665,17 @@ namespace Daemonette.Cli {
             return 0;
         }
 
-        private bool collect_environment (Gee.ArrayList<string> args, Json.Object patch, string service_id) {
-            var values = take_all_options (args, "--env");
-            if (values.size == 0) {
-                return false;
+        private void merge_environment (Gee.ArrayList<string> assignments, Json.Object patch,
+                                        string service_id) {
+            if (assignments.size == 0) {
+                return;
             }
 
             // Merge with the live environment so --env only changes what it names.
             var environment = new Json.Object ();
             merge_current_environment (environment, service_id);
 
-            foreach (var assignment in values) {
+            foreach (var assignment in assignments) {
                 int separator = assignment.index_of ("=");
                 if (separator <= 0) {
                     output.notice ("Ignoring --env '%s': expected KEY=VALUE".printf (assignment));
@@ -683,7 +687,6 @@ namespace Daemonette.Cli {
             }
 
             patch.set_member ("environment", Ipc.JsonRpc.object_to_node (environment));
-            return true;
         }
 
         private void merge_current_environment (Json.Object environment, string service_id) {

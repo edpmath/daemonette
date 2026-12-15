@@ -108,8 +108,8 @@ namespace Daemonette.Cli {
             int64 stopped = counts != null ? json_int (counts, "stopped", 0) : 0;
             int64 failed = counts != null ? json_int (counts, "failed", 0) : 0;
 
-            stdout.printf ("%sDaemonette daemon %s%s (protocol %s)\n",
-                BOLD, version, RESET, protocol);
+            stdout.printf ("%s (protocol %s)\n",
+                styled (BOLD, "Daemonette daemon " + version), protocol);
             stdout.printf ("State: %s  PID: %lld  UID: %lld  Clients: %lld  Uptime: %s\n",
                 state,
                 json_int (status, "pid", 0),
@@ -145,7 +145,7 @@ namespace Daemonette.Cli {
             string status = json_string (service, "status", "stopped");
             string url = json_string (service, "url", "");
 
-            stdout.printf ("%s%s%s (%s)\n", BOLD, name, RESET, id);
+            stdout.printf ("%s (%s)\n", styled (BOLD, name), id);
             stdout.printf ("Stack: %s  Type: %s  Status: %s\n",
                 stack == "" ? "-" : stack, service_type, status);
             if (url != "") {
@@ -249,11 +249,7 @@ namespace Daemonette.Cli {
                 pad_right ("UPTIME", uptime_width)
             });
 
-            if (color_enabled) {
-                stdout.printf ("%s%s%s\n", BOLD, header, RESET);
-            } else {
-                stdout.printf ("%s\n", header);
-            }
+            stdout.printf ("%s\n", styled (BOLD, header));
 
             foreach (var node in services.get_elements ()) {
                 var service = node_object (node);
@@ -413,6 +409,17 @@ namespace Daemonette.Cli {
 
         private static int int_max (int left, int right) {
             return left > right ? left : right;
+        }
+
+        /**
+         * Wraps text in an ANSI style only when color output is enabled, so
+         * redirected output and --no-color stay free of escape sequences.
+         */
+        private string styled (string ansi_code, string text) {
+            if (!color_enabled) {
+                return text;
+            }
+            return ansi_code + text + RESET;
         }
 
         private string colorize_status (string raw, string padded) {

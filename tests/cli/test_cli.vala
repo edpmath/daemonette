@@ -209,6 +209,7 @@ namespace Daemonette.Tests {
         add_test_service (socket);
         assert_status_snapshot (socket);
         start_and_check_logs (socket);
+        update_and_duplicate_with_flags_first (socket);
         stop_all_and_remove (socket);
 
         daemon.destroy ();
@@ -226,6 +227,9 @@ namespace Daemonette.Tests {
     private static void assert_status_snapshot (string socket) {
         var result = run_cli ({ "--socket", socket, "--json", "status" });
         assert_exit (result, 0);
+
+        // Piped output is not a TTY, so it must not contain ANSI escapes.
+        assert_false (result.stdout_text.contains ("\x1b"));
 
         var status = parse_json (result.stdout_text);
         assert_true (status.get_object_member ("daemon").get_string_member ("socket") == socket);
@@ -251,6 +255,27 @@ namespace Daemonette.Tests {
         var top = run_cli ({ "--socket", socket, "--json", "top" });
         assert_exit (top, 0);
         assert_true (top.stdout_text.contains ("srv_cli_test"));
+    }
+
+    /**
+     * Options placed before the positional service reference must still be
+     * parsed as options (A-2 regression).
+     */
+    private static void update_and_duplicate_with_flags_first (string socket) {
+        var update = run_cli ({ "--socket", socket, "update",
+            "--name", "CLI Renamed", "srv_cli_test" });
+        assert_exit (update, 0);
+
+        var duplicate = run_cli ({ "--socket", socket, "--json", "duplicate",
+            "--name", "CLI Copy", "srv_cli_test" });
+        assert_exit (duplicate, 0);
+
+        var reply = parse_json (duplicate.stdout_text);
+        string copy_id = reply.get_object_member ("service").get_string_member ("id");
+        assert_true (copy_id != "srv_cli_test");
+
+        var removed = run_cli ({ "--socket", socket, "--yes", "remove", copy_id });
+        assert_exit (removed, 0);
     }
 
     private static void stop_all_and_remove (string socket) {
