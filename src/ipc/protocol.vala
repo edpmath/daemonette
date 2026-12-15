@@ -315,11 +315,7 @@ namespace Daemonette.Ipc {
             RpcId? id = parse_id (object);
 
             if (object.has_member ("error")) {
-                var error_node = object.get_member ("error");
-                if (error_node == null || error_node.get_node_type () != Json.NodeType.OBJECT) {
-                    throw new ProtocolError.INVALID_MESSAGE ("Response error must be an object");
-                }
-                return new RpcResponse.failure (id, RpcError.from_json_object (error_node.get_object ()));
+                return parse_error_response (id, object);
             }
 
             if (!object.has_member ("result")) {
@@ -335,6 +331,14 @@ namespace Daemonette.Ipc {
             }
 
             return new RpcResponse.success (id, result);
+        }
+
+        private static RpcResponse parse_error_response (RpcId? id, Json.Object object) throws ProtocolError {
+            var error_node = object.get_member ("error");
+            if (error_node == null || error_node.get_node_type () != Json.NodeType.OBJECT) {
+                throw new ProtocolError.INVALID_MESSAGE ("Response error must be an object");
+            }
+            return new RpcResponse.failure (id, RpcError.from_json_object (error_node.get_object ()));
         }
 
         private static RpcId? parse_id (Json.Object object) throws ProtocolError {
@@ -371,16 +375,20 @@ namespace Daemonette.Ipc {
                 builder.set_member_name ("error");
                 builder.add_value (JsonRpc.object_to_node (error.to_json_object ()));
             } else {
-                builder.set_member_name ("result");
-                if (result != null) {
-                    builder.add_value (JsonRpc.object_to_node (result));
-                } else {
-                    builder.add_null_value ();
-                }
+                append_result_member (builder);
             }
 
             builder.end_object ();
             return JsonRpc.builder_root (builder);
+        }
+
+        private void append_result_member (Json.Builder builder) {
+            builder.set_member_name ("result");
+            if (result != null) {
+                builder.add_value (JsonRpc.object_to_node (result));
+                return;
+            }
+            builder.add_null_value ();
         }
     }
 

@@ -261,11 +261,8 @@ namespace Daemonette.Daemon {
                     return;
                 }
 
-                if (GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
-                    Posix.Stat stat_buffer;
-                    if (Posix.stat (path, out stat_buffer) == 0 && stat_buffer.st_size >= max_bytes) {
-                        rotate_file ();
-                    }
+                if (exceeds_rotation_limit (path)) {
+                    rotate_file ();
                 }
 
                 stream = GLib.FileStream.open (path, "a");
@@ -274,6 +271,14 @@ namespace Daemonette.Daemon {
                     return;
                 }
                 GLib.FileUtils.chmod (path, 0600);
+            }
+
+            private bool exceeds_rotation_limit (string path) {
+                if (!GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
+                    return false;
+                }
+                Posix.Stat stat_buffer;
+                return Posix.stat (path, out stat_buffer) == 0 && stat_buffer.st_size >= max_bytes;
             }
 
             private void rotate () {

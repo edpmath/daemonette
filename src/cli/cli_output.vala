@@ -191,9 +191,7 @@ namespace Daemonette.Cli {
         public void print_services (Json.Array services) {
             int count = (int) services.get_length ();
             if (count == 0) {
-                if (!quiet && !json_output) {
-                    stdout.printf ("No services.\n");
-                }
+                info ("No services.");
                 return;
             }
 

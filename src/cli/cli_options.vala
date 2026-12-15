@@ -35,75 +35,108 @@ namespace Daemonette.Cli {
             remaining = new Gee.ArrayList<string> ();
         }
 
+        private enum OptionMatch {
+            NONE,
+            MATCHED,
+            ERROR
+        }
+
         public string? parse (string[] args) {
             // args[0] is the program name, as in the daemon entry point.
             for (int index = 1; index < args.length; index++) {
-                string argument = args[index];
-
-                if (argument == "--json") {
-                    json_output = true;
+                if (handle_flag_option (args[index])) {
                     continue;
                 }
-                if (argument == "--no-color") {
-                    no_color = true;
+                string? error;
+                bool handled = handle_value_options (args, ref index, out error);
+                if (error != null) {
+                    return error;
+                }
+                if (handled) {
                     continue;
                 }
-                if (argument == "--quiet" || argument == "-q") {
-                    quiet = true;
-                    continue;
-                }
-                if (argument == "--non-interactive") {
-                    non_interactive = true;
-                    continue;
-                }
-                if (argument == "--yes" || argument == "-y") {
-                    assume_yes = true;
-                    continue;
-                }
-                if (argument == "--dry-run") {
-                    dry_run = true;
-                    continue;
-                }
-                if (argument == "--version") {
-                    show_version = true;
-                    continue;
-                }
-                if (argument == "--help" || argument == "-h") {
-                    show_help = true;
-                    continue;
-                }
-                if (argument.has_prefix ("--socket=")) {
-                    socket_path = argument.substring ("--socket=".length);
-                    continue;
-                }
-                if (argument == "--socket") {
-                    if (index + 1 >= args.length) {
-                        return "--socket requires a path";
-                    }
-                    socket_path = args[++index];
-                    continue;
-                }
-                if (argument.has_prefix ("--timeout=")) {
-                    string? error = parse_timeout (argument.substring ("--timeout=".length));
-                    if (error != null) {
-                        return error;
-                    }
-                    continue;
-                }
-                if (argument == "--timeout") {
-                    if (index + 1 >= args.length) {
-                        return "--timeout requires a number of seconds";
-                    }
-                    string? error = parse_timeout (args[++index]);
-                    if (error != null) {
-                        return error;
-                    }
-                    continue;
-                }
-
-                remaining.add (argument);
+                remaining.add (args[index]);
             }
             return null;
+        }
+
+        private bool handle_flag_option (string argument) {
+            if (argument == "--json") {
+                json_output = true;
+                return true;
+            }
+            if (argument == "--no-color") {
+                no_color = true;
+                return true;
+            }
+            if (argument == "--quiet" || argument == "-q") {
+                quiet = true;
+                return true;
+            }
+            if (argument == "--non-interactive") {
+                non_interactive = true;
+                return true;
+            }
+            if (argument == "--yes" || argument == "-y") {
+                assume_yes = true;
+                return true;
+            }
+            if (argument == "--dry-run") {
+                dry_run = true;
+                return true;
+            }
+            if (argument == "--version") {
+                show_version = true;
+                return true;
+            }
+            if (argument == "--help" || argument == "-h") {
+                show_help = true;
+                return true;
+            }
+            return false;
+        }
+
+        private bool handle_value_options (string[] args, ref int index, out string? error) {
+            error = null;
+            string? value;
+            var socket_match = try_read_value_option (args, ref index, "--socket",
+                "--socket requires a path", out value, out error);
+            if (socket_match != OptionMatch.NONE) {
+                socket_path = value;
+                return true;
+            }
+
+            var timeout_match = try_read_value_option (args, ref index, "--timeout",
+                "--timeout requires a number of seconds", out value, out error);
+            if (timeout_match == OptionMatch.NONE) {
+                return false;
+            }
+            if (timeout_match == OptionMatch.MATCHED && value != null) {
+                error = parse_timeout (value);
+            }
+            return true;
+        }
+
+        private static OptionMatch try_read_value_option (string[] args, ref int index,
+                                                          string name, string missing_message,
+                                                          out string? value, out string? error) {
+            value = null;
+            error = null;
+            string argument = args[index];
+            string prefix = name + "=";
+            if (argument.has_prefix (prefix)) {
+                value = argument.substring (prefix.length);
+                return OptionMatch.MATCHED;
+            }
+            if (argument != name) {
+                return OptionMatch.NONE;
+            }
+            if (index + 1 >= args.length) {
+                error = missing_message;
+                return OptionMatch.ERROR;
+            }
+            value = args[++index];
+            return OptionMatch.MATCHED;
         }
 
         private string? parse_timeout (string raw) {

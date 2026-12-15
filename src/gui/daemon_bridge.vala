@@ -500,9 +500,7 @@ namespace Daemonette {
                 if (error != null) {
                     last_action_error = error.message;
                     action_failed (error.message);
-                    if (callback != null) {
-                        callback (false, null);
-                    }
+                    invoke_action_callback (callback, false, null);
                     return;
                 }
 
@@ -511,10 +509,15 @@ namespace Daemonette {
                 if (node != null && node.get_node_type () == Json.NodeType.OBJECT) {
                     result = node.get_object ();
                 }
-                if (callback != null) {
-                    callback (true, result);
-                }
+                invoke_action_callback (callback, true, result);
             });
+        }
+
+        private static void invoke_action_callback (BridgeActionCallback? callback,
+                                                    bool success, Json.Object? result) {
+            if (callback != null) {
+                callback (success, result);
+            }
         }
 
         private static Json.Object service_params (string service_id) {

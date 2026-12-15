@@ -475,11 +475,7 @@ namespace Daemonette.Ipc {
 
             string? service_id = normalize_service_id (request.params);
             if (!request.params.has_member ("events")) {
-                if (service_id == null) {
-                    subscriptions.unset (client);
-                } else {
-                    remove_service_subscriptions (client, service_id);
-                }
+                remove_client_subscriptions (client, service_id);
                 reply_unsubscribed (client, request);
                 return;
             }
@@ -552,6 +548,14 @@ namespace Daemonette.Ipc {
                 }
                 filters.remove_at (index);
             }
+        }
+
+        private void remove_client_subscriptions (IpcConnection client, string? service_id) {
+            if (service_id == null) {
+                subscriptions.unset (client);
+                return;
+            }
+            remove_service_subscriptions (client, service_id);
         }
 
         private void remove_service_subscriptions (IpcConnection client, string service_id) {

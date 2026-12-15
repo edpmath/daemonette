@@ -113,25 +113,15 @@ namespace Daemonette {
         }
 
         private static ContainerRuntime? detect () {
-            string mode = preferred_setting;
+            string mode = preferred_setting ?? "auto";
             string? env_mode = GLib.Environment.get_variable (ENGINE_ENV);
             if (env_mode != null && env_mode.strip () != "") {
                 mode = env_mode.strip ().down ();
             }
 
-            if (mode == "podman") {
-                string? podman = find_binary ("podman");
-                if (podman != null) {
-                    return new ContainerRuntime (ContainerEngine.PODMAN, podman);
-                }
-                GLib.message ("Podman was requested but is not installed; auto-detecting instead");
-            }
-            if (mode == "docker") {
-                string? docker = find_binary ("docker");
-                if (docker != null) {
-                    return new ContainerRuntime (ContainerEngine.DOCKER, docker);
-                }
-                GLib.message ("Docker was requested but is not installed; auto-detecting instead");
+            var requested = detect_requested_mode (mode);
+            if (requested != null) {
+                return requested;
             }
 
             string? docker = find_binary ("docker");
@@ -142,6 +132,22 @@ namespace Daemonette {
             if (podman != null) {
                 return new ContainerRuntime (ContainerEngine.PODMAN, podman);
             }
+            return null;
+        }
+
+        private static ContainerRuntime? detect_requested_mode (string? mode) {
+            if (mode != "podman" && mode != "docker") {
+                return null;
+            }
+
+            var engine = (mode == "podman") ? ContainerEngine.PODMAN : ContainerEngine.DOCKER;
+            string? binary = find_binary (mode);
+            if (binary != null) {
+                return new ContainerRuntime (engine, binary);
+            }
+
+            string label = (mode == "podman") ? "Podman" : "Docker";
+            GLib.message ("%s was requested but is not installed; auto-detecting instead", label);
             return null;
         }
 

@@ -151,17 +151,22 @@ namespace Daemonette.Daemon {
 
             var services = new Json.Array ();
             foreach (var service in stack_services) {
-                if (!controller.process_runner.is_running (service.id)) {
-                    if (!controller.process_runner.start_service (service, null)) {
-                        throw new Ipc.DaemonError.START_FAILED ("Could not start service: " + service.id);
-                    }
-                }
+                ensure_service_started (service);
                 services.add_element (Ipc.DaemonJson.object_node (controller.build_snapshot (service, true)));
             }
 
             var result = new Json.Object ();
             result.set_array_member ("services", services);
             connection.reply (request, result);
+        }
+
+        private void ensure_service_started (ServiceDefinition service) throws Ipc.DaemonError {
+            if (controller.process_runner.is_running (service.id)) {
+                return;
+            }
+            if (!controller.process_runner.start_service (service, null)) {
+                throw new Ipc.DaemonError.START_FAILED ("Could not start service: " + service.id);
+            }
         }
 
         private void handle_stack_stop (Ipc.IpcConnection connection, Ipc.RpcRequest request) throws Ipc.DaemonError {
@@ -190,16 +195,7 @@ namespace Daemonette.Daemon {
 
         private void handle_services_logs (Ipc.IpcConnection connection, Ipc.RpcRequest request) throws Ipc.DaemonError {
             var service = require_service (request.params);
-            int limit = 200;
-
-            var requested_limit = Ipc.DaemonJson.optional_int (request.params, "limit");
-            if (requested_limit != null) {
-                int value = requested_limit;
-                if (value < 0) {
-                    throw new Ipc.DaemonError.INVALID_PARAMS ("'limit' must be zero or greater");
-                }
-                limit = value;
-            }
+            int limit = parse_logs_limit (request.params);
 
             var buffer = controller.process_runner.get_log_buffer (service.id);
             var entries = buffer.get_entries ();
@@ -218,6 +214,18 @@ namespace Daemonette.Daemon {
             var result = new Json.Object ();
             result.set_array_member ("lines", lines);
             connection.reply (request, result);
+        }
+
+        private static int parse_logs_limit (Json.Object? params) throws Ipc.DaemonError {
+            var requested_limit = Ipc.DaemonJson.optional_int (params, "limit");
+            if (requested_limit == null) {
+                return 200;
+            }
+            int value = requested_limit;
+            if (value < 0) {
+                throw new Ipc.DaemonError.INVALID_PARAMS ("'limit' must be zero or greater");
+            }
+            return value;
         }
 
         private void handle_services_logs_clear (Ipc.IpcConnection connection, Ipc.RpcRequest request) throws Ipc.DaemonError {

@@ -13,66 +13,82 @@ namespace Daemonette.Daemon {
         public bool show_version = false;
         public bool show_help = false;
 
+        private enum OptionMatch {
+            NONE,
+            MATCHED,
+            ERROR
+        }
+
         public bool parse (string[] args) {
             for (int index = 1; index < args.length; index++) {
-                string argument = args[index];
-
-                if (argument == "--version") {
-                    this.show_version = true;
+                if (handle_flag_option (args[index])) {
                     continue;
                 }
-                if (argument == "--help" || argument == "-h") {
-                    this.show_help = true;
-                    continue;
+                if (!handle_value_options (args, ref index)) {
+                    return false;
                 }
-                if (argument == "--no-autostart") {
-                    this.autostart = false;
-                    continue;
-                }
-                if (argument == "--allow-shutdown") {
-                    this.allow_shutdown = true;
-                    continue;
-                }
-                if (argument == "--foreground") {
-                    continue;
-                }
-                if (argument.has_prefix ("--socket=")) {
-                    this.socket_path = argument.substring ("--socket=".length);
-                    continue;
-                }
-                if (argument == "--socket") {
-                    if (index + 1 >= args.length) {
-                        return fail ("--socket requires a path");
-                    }
-                    this.socket_path = args[++index];
-                    continue;
-                }
-                if (argument.has_prefix ("--config-dir=")) {
-                    this.config_dir = argument.substring ("--config-dir=".length);
-                    continue;
-                }
-                if (argument == "--config-dir") {
-                    if (index + 1 >= args.length) {
-                        return fail ("--config-dir requires a path");
-                    }
-                    this.config_dir = args[++index];
-                    continue;
-                }
-                if (argument.has_prefix ("--logs-dir=")) {
-                    this.logs_dir = argument.substring ("--logs-dir=".length);
-                    continue;
-                }
-                if (argument == "--logs-dir") {
-                    if (index + 1 >= args.length) {
-                        return fail ("--logs-dir requires a path");
-                    }
-                    this.logs_dir = args[++index];
-                    continue;
-                }
-
-                return fail ("unknown option '%s'".printf (argument));
             }
             return true;
+        }
+
+        private bool handle_value_options (string[] args, ref int index) {
+            string? value;
+            var match = try_read_value_option (args, ref index, "--socket", out value);
+            if (match != OptionMatch.NONE) {
+                socket_path = value;
+                return match == OptionMatch.MATCHED;
+            }
+            match = try_read_value_option (args, ref index, "--config-dir", out value);
+            if (match != OptionMatch.NONE) {
+                config_dir = value;
+                return match == OptionMatch.MATCHED;
+            }
+            match = try_read_value_option (args, ref index, "--logs-dir", out value);
+            if (match != OptionMatch.NONE) {
+                logs_dir = value;
+                return match == OptionMatch.MATCHED;
+            }
+            return fail ("unknown option '%s'".printf (args[index]));
+        }
+
+        private bool handle_flag_option (string argument) {
+            if (argument == "--version") {
+                show_version = true;
+                return true;
+            }
+            if (argument == "--help" || argument == "-h") {
+                show_help = true;
+                return true;
+            }
+            if (argument == "--no-autostart") {
+                autostart = false;
+                return true;
+            }
+            if (argument == "--allow-shutdown") {
+                allow_shutdown = true;
+                return true;
+            }
+            return argument == "--foreground";
+        }
+
+        private static OptionMatch try_read_value_option (string[] args, ref int index,
+                                                          string name, out string? value) {
+            value = null;
+            string argument = args[index];
+            string prefix = name + "=";
+            if (argument.has_prefix (prefix)) {
+                value = argument.substring (prefix.length);
+                return OptionMatch.MATCHED;
+            }
+            if (argument != name) {
+                return OptionMatch.NONE;
+            }
+            if (index + 1 >= args.length) {
+                fail ("%s requires a path".printf (name));
+                return OptionMatch.ERROR;
+            }
+            value = args[++index];
+            return OptionMatch.MATCHED;
         }
 
         private static bool fail (string message) {
