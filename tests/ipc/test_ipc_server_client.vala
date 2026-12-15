@@ -17,6 +17,54 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/ipc/server_client/client_disconnect", test_client_disconnect);
         GLib.Test.add_func ("/ipc/server_client/reconnect_and_resubscribe", test_reconnect_and_resubscribe);
         GLib.Test.add_func ("/ipc/server_client/handshake_records_client_info", test_handshake_records_client_info);
+        GLib.Test.add_func ("/ipc/server_client/connection_is_released", test_connection_is_released);
+    }
+
+    /**
+     * Keeps a weak reference (g_weak_ref) to the server-side connection. The
+     * signal handler is a method delegate so no closure captures the object.
+     * Vala only supports weak locals, not weak fields, hence GLib.WeakRef.
+     */
+    private class ConnectionProbe : Object {
+        private GLib.WeakRef reference;
+
+        public ConnectionProbe () {
+            reference = GLib.WeakRef (null);
+        }
+
+        public void record (Ipc.IpcConnection sender) {
+            reference.set (sender);
+        }
+
+        public Ipc.IpcConnection? peek () {
+            GLib.Object? object = reference.get ();
+            if (object == null) {
+                return null;
+            }
+            return (Ipc.IpcConnection) object;
+        }
+    }
+
+    private void test_connection_is_released () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_ipc_release_XXXXXX");
+        string socket_path = make_socket_path (tmp_dir);
+        var server = start_test_server (socket_path);
+
+        var probe = new ConnectionProbe ();
+        server.client_connected.connect (probe.record);
+
+        var client = new Ipc.IpcClient (socket_path);
+        assert_true (connect_client (client));
+        assert_true (probe.peek () != null);
+
+        client.close ();
+        pump_main_loop (500);
+
+        // A reference cycle would keep the server-side connection alive.
+        assert_null (probe.peek ());
+
+        server.stop ();
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
     }
 
     private void test_handshake_records_client_info () {

@@ -242,12 +242,10 @@ namespace Daemonette.Ipc {
 
             var client = new IpcConnection (socket, peer_uid);
             clients.add (client);
-            client.closed.connect (() => {
-                remove_client (client);
-            });
-            client.frame_received.connect ((line) => {
-                handle_frame (client, line);
-            });
+            // Method delegates keep the connection weakly referenced; a
+            // capturing lambda would create a reference cycle per client.
+            client.closed.connect (on_client_closed);
+            client.frame_received.connect (on_client_frame_received);
             client.start ();
 
             client_connected (client);
@@ -260,6 +258,16 @@ namespace Daemonette.Ipc {
             } catch (GLib.Error e) {
                 // The peer may have vanished before credentials were checked.
             }
+        }
+
+        // The signal delegates are declared on JsonLineConnection, so these
+        // handlers take the base type and narrow back to IpcConnection.
+        private void on_client_closed (JsonLineConnection source) {
+            remove_client ((IpcConnection) source);
+        }
+
+        private void on_client_frame_received (JsonLineConnection source, string line) {
+            handle_frame ((IpcConnection) source, line);
         }
 
         private void remove_client (IpcConnection client) {

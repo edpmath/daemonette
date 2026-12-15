@@ -153,21 +153,31 @@ namespace Daemonette.Ipc {
 
         private void attach_connection (GLib.SocketConnection socket) {
             var line_connection = new JsonLineConnection (socket);
-            line_connection.frame_received.connect ((line) => {
-                handle_frame (line);
-            });
-            line_connection.closed.connect (() => {
-                handle_connection_closed (line_connection);
-            });
-            line_connection.framing_failed.connect ((reason) => {
-                protocol_error (reason);
-            });
-            line_connection.io_error.connect ((message) => {
-                connection_failed (message);
-            });
+            // Method delegates keep the connection weakly referenced; a
+            // capturing lambda would create a reference cycle.
+            line_connection.frame_received.connect (on_line_frame_received);
+            line_connection.closed.connect (on_line_closed);
+            line_connection.framing_failed.connect (on_line_framing_failed);
+            line_connection.io_error.connect (on_line_io_error);
 
             connection = line_connection;
             line_connection.start ();
+        }
+
+        private void on_line_frame_received (JsonLineConnection source, string line) {
+            handle_frame (line);
+        }
+
+        private void on_line_closed (JsonLineConnection source) {
+            handle_connection_closed (source);
+        }
+
+        private void on_line_framing_failed (JsonLineConnection source, string reason) {
+            protocol_error (reason);
+        }
+
+        private void on_line_io_error (JsonLineConnection source, string message) {
+            connection_failed (message);
         }
 
         private void handle_connection_closed (JsonLineConnection source) {
