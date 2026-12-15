@@ -164,7 +164,10 @@ jobs:
             rpm-build \
             desktop-file-utils \
             libappstream-glib \
-            xorg-x11-server-Xvfb
+            xorg-x11-server-Xvfb \
+            podman \
+            podman-docker \
+            docker-compose
 
       - name: Validate desktop file
         run: |

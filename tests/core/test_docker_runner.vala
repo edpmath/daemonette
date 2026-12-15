@@ -237,7 +237,10 @@ namespace Daemonette.Tests {
     }
 
     private void test_query_declared_compose_services () {
-        if (!DockerRunner.is_docker_available ()) return;
+        if (!DockerRunner.is_docker_available ()) {
+            GLib.Test.skip ("no container runtime available");
+            return;
+        }
 
         string tmp_dir = TestUtils.make_test_directory ("daemonette_decl_XXXXXX");
         string compose_path = GLib.Path.build_filename (tmp_dir, "docker-compose.yml");
@@ -274,7 +277,8 @@ namespace Daemonette.Tests {
             loop.quit ();
         });
 
-        GLib.Timeout.add_seconds (3, () => {
+        GLib.Timeout.add_seconds (15, () => {
+            GLib.message ("compose query timed out after 15s");
             loop.quit ();
             return GLib.Source.REMOVE;
         });
@@ -285,10 +289,16 @@ namespace Daemonette.Tests {
     }
 
     private void test_live_compose_query () {
-        if (!DockerRunner.is_docker_available ()) return;
+        if (!DockerRunner.is_docker_available ()) {
+            GLib.Test.skip ("no container runtime available");
+            return;
+        }
 
         string digicloud_compose = "/home/shared/Projects/digicloud/docker-compose.yml";
-        if (!GLib.FileUtils.test (digicloud_compose, GLib.FileTest.EXISTS)) return;
+        if (!GLib.FileUtils.test (digicloud_compose, GLib.FileTest.EXISTS)) {
+            GLib.Test.skip ("digicloud compose file not present");
+            return;
+        }
 
         var s = new ServiceDefinition ("dc_test", "DC Backend", "/home/shared/Projects/digicloud", "", "", "DigiCloud", ServiceType.COMPOSE, digicloud_compose);
         var main_loop = new GLib.MainLoop ();
@@ -307,7 +317,8 @@ namespace Daemonette.Tests {
             });
         });
 
-        GLib.Timeout.add_seconds (3, () => {
+        GLib.Timeout.add_seconds (15, () => {
+            GLib.message ("live compose metrics query timed out after 15s");
             main_loop.quit ();
             return GLib.Source.REMOVE;
         });

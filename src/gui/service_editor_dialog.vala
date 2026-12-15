@@ -343,6 +343,10 @@ namespace Daemonette {
         }
 
         private void update_compose_services_completion (string compose_path) {
+            if (!DockerRunner.is_docker_available ()) {
+                return;
+            }
+
             var services = DockerRunner.get_compose_services (compose_path);
             if (services.size > 0) {
                 var comp = new Gtk.EntryCompletion ();

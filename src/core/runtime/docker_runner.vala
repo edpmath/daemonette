@@ -154,6 +154,10 @@ namespace Daemonette {
          */
         public static Gee.ArrayList<string> get_compose_services (string compose_file) {
             var services = new Gee.ArrayList<string> ();
+            if (!is_docker_available ()) {
+                return services;
+            }
+
             var args = new Gee.ArrayList<string> ();
             append_compose_prefix (args);
             args.add ("-f");
