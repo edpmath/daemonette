@@ -8,6 +8,15 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/core/container_runtime/engine_ids", test_engine_ids);
         GLib.Test.add_func ("/core/container_runtime/compose_prefix", test_compose_prefix);
         GLib.Test.add_func ("/core/container_runtime/podman_socket", test_podman_socket);
+        GLib.Test.add_func ("/core/container_runtime/run_command", test_run_command);
+    }
+
+    private void test_run_command () {
+        assert_true (ContainerRuntime.is_run_command ("docker run -d nginx"));
+        assert_true (ContainerRuntime.is_run_command ("  podman run --rm alpine"));
+        assert_false (ContainerRuntime.is_run_command ("docker start web"));
+        assert_false (ContainerRuntime.is_run_command (""));
+        assert_false (ContainerRuntime.is_run_command (null));
     }
 
     private void test_engine_ids () {

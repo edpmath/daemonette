@@ -166,6 +166,25 @@ namespace Daemonette.Tests {
         );
         assert_error_code (invalid_docker, Daemonette.Daemon.DaemonError.INVALID_SERVICE);
 
+        // Both engines are accepted for self-defining run commands (DAE-6).
+        var docker_run = new ServiceDefinition (
+            "srv_docker_run", "Docker Run", "", "docker run -d nginx", "", "", ServiceType.DOCKER
+        );
+        try {
+            Daemonette.Daemon.DaemonJson.validate_service (docker_run);
+        } catch (Daemonette.Daemon.DaemonError e) {
+            GLib.error ("docker run service was rejected: %s", e.message);
+        }
+
+        var podman_run = new ServiceDefinition (
+            "srv_podman_run", "Podman Run", "", "podman run --rm alpine", "", "", ServiceType.DOCKER
+        );
+        try {
+            Daemonette.Daemon.DaemonJson.validate_service (podman_run);
+        } catch (Daemonette.Daemon.DaemonError e) {
+            GLib.error ("podman run service was rejected: %s", e.message);
+        }
+
         var compose = new ServiceDefinition (
             "srv_compose", "Compose", "/tmp", "", "", "", ServiceType.COMPOSE, "docker-compose.yml"
         );

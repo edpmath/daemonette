@@ -90,6 +90,20 @@ namespace Daemonette {
             return resolve_engine_binary () != null;
         }
 
+        /**
+         * Returns true when command is a "docker run" or "podman run"
+         * invocation, which defines its own container instead of starting an
+         * existing named one. Both engines are accepted regardless of which
+         * one is currently detected.
+         */
+        public static bool is_run_command (string? command) {
+            if (command == null) {
+                return false;
+            }
+            string trimmed = command.strip ();
+            return trimmed.has_prefix ("docker run") || trimmed.has_prefix ("podman run");
+        }
+
         public static string[] get_compose_prefix () {
             var runtime = get_default ();
             if (runtime == null) {

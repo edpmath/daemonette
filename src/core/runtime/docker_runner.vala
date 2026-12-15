@@ -136,8 +136,7 @@ namespace Daemonette {
          */
         public static string[]? build_docker_start_argv (ServiceDefinition service) {
             string command = (service.command != null) ? service.command.strip () : "";
-            bool is_run_command = command.has_prefix ("docker run") || command.has_prefix ("podman run");
-            if (is_run_command) {
+            if (ContainerRuntime.is_run_command (command)) {
                 try {
                     string[] argv;
                     GLib.Shell.parse_argv (command, out argv);

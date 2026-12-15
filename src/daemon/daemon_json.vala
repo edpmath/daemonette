@@ -314,11 +314,10 @@ namespace Daemonette.Daemon {
 
             switch (service.service_type) {
                 case ServiceType.DOCKER:
-                    bool can_run_container = service.command != null &&
-                        service.command.strip ().has_prefix ("docker run");
-                    if (service.container_name.strip () == "" && !can_run_container) {
+                    if (service.container_name.strip () == "" &&
+                        !ContainerRuntime.is_run_command (service.command)) {
                         throw new DaemonError.INVALID_SERVICE (
-                            "Docker services require container_name or a 'docker run' command");
+                            "Docker services require container_name or a 'docker run'/'podman run' command");
                     }
                     return;
                 case ServiceType.COMPOSE:
