@@ -14,5 +14,18 @@ namespace Daemonette {
 
         public AppSettings () {
         }
+
+        /**
+         * Copies every setting from source. Keeps callers from listing the
+         * fields by hand when they need a candidate or a rollback copy.
+         */
+        public void copy_from (AppSettings source) {
+            poll_interval_seconds = source.poll_interval_seconds;
+            max_log_lines = source.max_log_lines;
+            enable_notifications = source.enable_notifications;
+            autostart_on_login = source.autostart_on_login;
+            language = source.language;
+            container_runtime = source.container_runtime;
+        }
     }
 }

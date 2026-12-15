@@ -16,6 +16,51 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/ipc/server_client/unsubscribe_by_service", test_unsubscribe_by_service);
         GLib.Test.add_func ("/ipc/server_client/client_disconnect", test_client_disconnect);
         GLib.Test.add_func ("/ipc/server_client/reconnect_and_resubscribe", test_reconnect_and_resubscribe);
+        GLib.Test.add_func ("/ipc/server_client/handshake_records_client_info", test_handshake_records_client_info);
+    }
+
+    private void test_handshake_records_client_info () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_ipc_handshake_XXXXXX");
+        string socket_path = make_socket_path (tmp_dir);
+        var server = start_test_server (socket_path);
+
+        Ipc.IpcConnection? server_connection = null;
+        server.client_connected.connect ((connection) => {
+            server_connection = connection;
+        });
+
+        var client = new Ipc.IpcClient (socket_path);
+        assert_true (connect_client (client));
+
+        bool replied = false;
+        Ipc.RpcError? call_error = null;
+        Json.Object? info = null;
+        var loop = new GLib.MainLoop ();
+        client.handshake ("daemonette-tests", "9.9.9", (node, error) => {
+            call_error = error;
+            if (node != null && node.get_node_type () == Json.NodeType.OBJECT) {
+                info = node.dup_object ();
+            }
+            replied = true;
+            loop.quit ();
+        });
+        run_loop_with_timeout (loop, 5000);
+
+        assert_true (replied);
+        assert_null (call_error);
+        assert_true (info != null);
+        if (info != null) {
+            assert_true (info.get_string_member ("protocol") == Ipc.PROTOCOL_VERSION);
+        }
+        assert_true (server_connection != null);
+        if (server_connection != null) {
+            assert_true (server_connection.client_name == "daemonette-tests");
+            assert_true (server_connection.client_version == "9.9.9");
+        }
+
+        client.close ();
+        server.stop ();
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
     }
 
     private class EchoRequestHandler : Object, Ipc.IpcRequestHandler {

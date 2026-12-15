@@ -26,6 +26,7 @@ namespace Daemonette {
         public signal void logs_cleared (string service_id);
 
         public Ipc.IpcClient client { get; private set; }
+        public string client_version { get; private set; }
         public AppSettings settings { get; private set; }
         public Gee.ArrayList<ServiceDefinition> services { get; private set; }
         public string? last_action_error { get; private set; }
@@ -36,7 +37,8 @@ namespace Daemonette {
         private Gee.HashSet<string> loaded_logs;
         private bool subscriptions_ready = false;
 
-        public DaemonBridge (string? socket_path = null) {
+        public DaemonBridge (string? socket_path = null, string client_version = "") {
+            this.client_version = client_version;
             settings = new AppSettings ();
             services = new Gee.ArrayList<ServiceDefinition> ();
             services_by_id = new Gee.HashMap<string, ServiceDefinition> ();
@@ -66,9 +68,16 @@ namespace Daemonette {
          * ----------------------------------------------------------------- */
 
         private void on_connected () {
-            ensure_subscriptions ();
-            refresh_all ();
-            daemon_connected ();
+            // Announce the GUI before subscribing so the daemon can log the
+            // client and validate the protocol version.
+            client.handshake ("daemonette-gui", client_version, (node, error) => {
+                if (error != null) {
+                    action_failed ("Daemon handshake failed: " + error.message);
+                }
+                ensure_subscriptions ();
+                refresh_all ();
+                daemon_connected ();
+            });
         }
 
         private void ensure_subscriptions () {
@@ -100,8 +109,8 @@ namespace Daemonette {
                     return;
                 }
                 try {
-                    Daemonette.Daemon.DaemonJson.apply_settings (settings_object, settings);
-                } catch (Daemonette.Daemon.DaemonError e) {
+                    Daemonette.Ipc.DaemonJson.apply_settings (settings_object, settings);
+                } catch (Daemonette.Ipc.DaemonError e) {
                     GLib.warning ("Invalid daemon settings: %s", e.message);
                 }
                 I18n.get_instance ().set_language_mode (settings.language);
@@ -244,8 +253,8 @@ namespace Daemonette {
                 config_signatures.set (service.id, signature);
 
                 try {
-                    Daemonette.Daemon.DaemonJson.apply_service_config (config, service, true);
-                } catch (Daemonette.Daemon.DaemonError e) {
+                    Daemonette.Ipc.DaemonJson.apply_service_config (config, service, true);
+                } catch (Daemonette.Ipc.DaemonError e) {
                     GLib.warning ("Invalid service snapshot for %s: %s", service.id, e.message);
                 }
             }
@@ -439,13 +448,13 @@ namespace Daemonette {
 
         public void add_service (ServiceDefinition service, BridgeActionCallback? callback = null) {
             var params = new Json.Object ();
-            params.set_member ("service", Ipc.JsonRpc.object_to_node (Daemonette.Daemon.DaemonJson.service_config (service)));
+            params.set_member ("service", Ipc.JsonRpc.object_to_node (Daemonette.Ipc.DaemonJson.service_config (service)));
             send_action (Ipc.Methods.SERVICES_ADD, params, callback);
         }
 
         public void update_service (ServiceDefinition service, BridgeActionCallback? callback = null) {
             var params = new Json.Object ();
-            params.set_member ("service", Ipc.JsonRpc.object_to_node (Daemonette.Daemon.DaemonJson.service_config (service)));
+            params.set_member ("service", Ipc.JsonRpc.object_to_node (Daemonette.Ipc.DaemonJson.service_config (service)));
             send_action (Ipc.Methods.SERVICES_UPDATE, params, callback);
         }
 

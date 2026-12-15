@@ -53,7 +53,38 @@ namespace Daemonette.Cli {
                 error_message = connect_error;
                 return false;
             }
-            return client.state == Ipc.ClientState.CONNECTED;
+            if (client.state != Ipc.ClientState.CONNECTED) {
+                return false;
+            }
+            return send_handshake (out error_message);
+        }
+
+        /**
+         * Announces this client to the daemon (name, version, protocol) so the
+         * server can log who is connected and reject incompatible clients.
+         */
+        private bool send_handshake (out string error_message) {
+            error_message = "";
+            last_error = null;
+            completed = false;
+            var loop = new GLib.MainLoop ();
+
+            client.handshake ("daemonettectl", APP_VERSION, (node, call_error) => {
+                last_error = call_error;
+                completed = true;
+                if (loop.is_running ()) {
+                    loop.quit ();
+                }
+            });
+
+            if (!completed) {
+                run_loop (loop, loop_timeout_ms ());
+            }
+            if (last_error == null) {
+                return true;
+            }
+            error_message = last_error.message;
+            return false;
         }
 
         public bool call (string method, Json.Object? params,

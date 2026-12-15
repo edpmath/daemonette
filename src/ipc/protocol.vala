@@ -16,6 +16,12 @@ namespace Daemonette.Ipc {
         INVALID_PARAMS
     }
 
+    /**
+     * Every JSON-RPC code in the Daemonette contract: the standard JSON-RPC
+     * codes, the protocol-level codes, the application codes used by the
+     * daemon, and the client-side transport codes. This enum is the single
+     * source of truth; DaemonError and the CLI map onto it.
+     */
     public enum ErrorCode {
         PARSE_ERROR = -32700,
         INVALID_REQUEST = -32600,
@@ -24,6 +30,16 @@ namespace Daemonette.Ipc {
         INTERNAL_ERROR = -32603,
         PROTOCOL_MISMATCH = -32002,
         SHUTDOWN_DISABLED = -32003,
+        SERVICE_NOT_FOUND = -32010,
+        SERVICE_NOT_RUNNING = -32011,
+        SERVICE_ALREADY_RUNNING = -32012,
+        INVALID_SERVICE = -32013,
+        STACK_NOT_FOUND = -32014,
+        START_FAILED = -32015,
+        INVALID_SETTINGS = -32016,
+        CONFIG_LOAD_FAILED = -32017,
+        CONFIG_SAVE_FAILED = -32018,
+        SERVICE_ALREADY_EXISTS = -32019,
         CLIENT_NOT_CONNECTED = -32090,
         CLIENT_TIMEOUT = -32091,
         CLIENT_CLOSED = -32092,

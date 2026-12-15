@@ -341,7 +341,7 @@ namespace Daemonette.Tests {
         service.set_boolean_member ("autostart", autostart);
 
         var params = new Json.Object ();
-        params.set_member ("service", Daemonette.Daemon.DaemonJson.object_node (service));
+        params.set_member ("service", Daemonette.Ipc.DaemonJson.object_node (service));
         return params;
     }
 
@@ -425,7 +425,7 @@ namespace Daemonette.Tests {
         new_settings.set_string_member ("language", "en");
         new_settings.set_string_member ("container_runtime", "podman");
         var set_params = new Json.Object ();
-        set_params.set_member ("settings", Daemonette.Daemon.DaemonJson.object_node (new_settings));
+        set_params.set_member ("settings", Daemonette.Ipc.DaemonJson.object_node (new_settings));
 
         var set_result = daemon_call (client, Ipc.Methods.CONFIG_SET, set_params);
         assert_nonnull (set_result);
@@ -451,7 +451,7 @@ namespace Daemonette.Tests {
         invalid_runtime.set_string_member ("container_runtime", "lxc");
         var invalid_runtime_params = new Json.Object ();
         invalid_runtime_params.set_member ("settings",
-            Daemonette.Daemon.DaemonJson.object_node (invalid_runtime));
+            Daemonette.Ipc.DaemonJson.object_node (invalid_runtime));
         expect_rpc_error (client, Ipc.Methods.CONFIG_SET, invalid_runtime_params,
             -32016);
 
@@ -459,7 +459,7 @@ namespace Daemonette.Tests {
         invalid_settings.set_int_member ("poll_interval_seconds", 0);
         var invalid_params = new Json.Object ();
         invalid_params.set_member ("settings",
-            Daemonette.Daemon.DaemonJson.object_node (invalid_settings));
+            Daemonette.Ipc.DaemonJson.object_node (invalid_settings));
         expect_rpc_error (client, Ipc.Methods.CONFIG_SET, invalid_params,
             -32016);
 
@@ -528,7 +528,7 @@ namespace Daemonette.Tests {
         patch.set_string_member ("id", "srv_crud_a");
         patch.set_string_member ("name", "Crud A Updated");
         var update_params = new Json.Object ();
-        update_params.set_member ("service", Daemonette.Daemon.DaemonJson.object_node (patch));
+        update_params.set_member ("service", Daemonette.Ipc.DaemonJson.object_node (patch));
         var updated = daemon_call (client, Ipc.Methods.SERVICES_UPDATE, update_params);
         assert_nonnull (updated);
         if (updated == null) {
@@ -577,7 +577,7 @@ namespace Daemonette.Tests {
         unknown_update.set_string_member ("id", "srv_missing");
         unknown_update.set_string_member ("name", "Missing");
         var unknown_params = new Json.Object ();
-        unknown_params.set_member ("service", Daemonette.Daemon.DaemonJson.object_node (unknown_update));
+        unknown_params.set_member ("service", Daemonette.Ipc.DaemonJson.object_node (unknown_update));
         expect_rpc_error (client, Ipc.Methods.SERVICES_UPDATE, unknown_params,
             -32010);
 
@@ -588,9 +588,9 @@ namespace Daemonette.Tests {
         var bad_environment = new Json.Object ();
         bad_environment.set_int_member ("PORT", 1234);
         malformed.set_member ("environment",
-            Daemonette.Daemon.DaemonJson.object_node (bad_environment));
+            Daemonette.Ipc.DaemonJson.object_node (bad_environment));
         var malformed_params = new Json.Object ();
-        malformed_params.set_member ("service", Daemonette.Daemon.DaemonJson.object_node (malformed));
+        malformed_params.set_member ("service", Daemonette.Ipc.DaemonJson.object_node (malformed));
         expect_rpc_error (client, Ipc.Methods.SERVICES_UPDATE, malformed_params,
             -32013);
 
@@ -639,7 +639,7 @@ namespace Daemonette.Tests {
         variant.set_string_member ("id", "var_keep");
         variant.set_string_member ("name", "Original");
         variant.set_string_member ("command", "sleep 20");
-        variants.add_element (Daemonette.Daemon.DaemonJson.object_node (variant));
+        variants.add_element (Daemonette.Ipc.DaemonJson.object_node (variant));
         service_object.set_array_member ("variants", variants);
         assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_ADD, add_params));
 
@@ -659,7 +659,7 @@ namespace Daemonette.Tests {
         patch.set_string_member ("id", "srv_variant");
         patch.set_string_member ("name", "Variant Renamed");
         var update_params = new Json.Object ();
-        update_params.set_member ("service", Daemonette.Daemon.DaemonJson.object_node (patch));
+        update_params.set_member ("service", Daemonette.Ipc.DaemonJson.object_node (patch));
         assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_UPDATE, update_params));
 
         service = get_service (client, "srv_variant");
@@ -856,13 +856,13 @@ namespace Daemonette.Tests {
         replacement.set_string_member ("working_directory", "/tmp");
         replacement.set_string_member ("command", "sleep 20");
         var replacement_services = new Json.Array ();
-        replacement_services.add_element (Daemonette.Daemon.DaemonJson.object_node (replacement));
+        replacement_services.add_element (Daemonette.Ipc.DaemonJson.object_node (replacement));
 
         var settings = new Json.Object ();
         settings.set_int_member ("max_log_lines", 300);
 
         var set_params = new Json.Object ();
-        set_params.set_member ("settings", Daemonette.Daemon.DaemonJson.object_node (settings));
+        set_params.set_member ("settings", Daemonette.Ipc.DaemonJson.object_node (settings));
         set_params.set_array_member ("services", replacement_services);
 
         expect_rpc_error (client, Ipc.Methods.CONFIG_SET, set_params,
@@ -894,8 +894,8 @@ namespace Daemonette.Tests {
             -32602);
 
         var duplicate_services = new Json.Array ();
-        duplicate_services.add_element (Daemonette.Daemon.DaemonJson.object_node (replacement));
-        duplicate_services.add_element (Daemonette.Daemon.DaemonJson.object_node (replacement));
+        duplicate_services.add_element (Daemonette.Ipc.DaemonJson.object_node (replacement));
+        duplicate_services.add_element (Daemonette.Ipc.DaemonJson.object_node (replacement));
         var duplicate_params = new Json.Object ();
         duplicate_params.set_array_member ("services", duplicate_services);
         expect_rpc_error (client, Ipc.Methods.CONFIG_SET, duplicate_params,
@@ -905,7 +905,7 @@ namespace Daemonette.Tests {
         invalid_language.set_string_member ("language", "fr");
         var invalid_language_params = new Json.Object ();
         invalid_language_params.set_member ("settings",
-            Daemonette.Daemon.DaemonJson.object_node (invalid_language));
+            Daemonette.Ipc.DaemonJson.object_node (invalid_language));
         expect_rpc_error (client, Ipc.Methods.CONFIG_SET, invalid_language_params,
             -32016);
 

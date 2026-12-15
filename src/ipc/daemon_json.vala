@@ -1,22 +1,27 @@
-/* src/daemon/daemon_json.vala
- * JSON-RPC payloads and validation for the headless daemon.
+/* src/ipc/daemon_json.vala
+ * JSON-RPC payloads, error domain, and validation shared by the daemon and
+ * its clients (GUI, CLI). It never depends on GTK.
  */
 
-namespace Daemonette.Daemon {
+namespace Daemonette.Ipc {
 
+    /**
+     * Application errors raised by the daemon. Every code maps to its
+     * Ipc.ErrorCode counterpart, which is the documented wire contract.
+     */
     public errordomain DaemonError {
-        INVALID_PARAMS = -32602,
-        INTERNAL_ERROR = -32603,
-        SERVICE_NOT_FOUND = -32010,
-        SERVICE_NOT_RUNNING = -32011,
-        SERVICE_ALREADY_RUNNING = -32012,
-        INVALID_SERVICE = -32013,
-        STACK_NOT_FOUND = -32014,
-        START_FAILED = -32015,
-        INVALID_SETTINGS = -32016,
-        CONFIG_LOAD_FAILED = -32017,
-        CONFIG_SAVE_FAILED = -32018,
-        SERVICE_ALREADY_EXISTS = -32019
+        INVALID_PARAMS = Daemonette.Ipc.ErrorCode.INVALID_PARAMS,
+        INTERNAL_ERROR = Daemonette.Ipc.ErrorCode.INTERNAL_ERROR,
+        SERVICE_NOT_FOUND = Daemonette.Ipc.ErrorCode.SERVICE_NOT_FOUND,
+        SERVICE_NOT_RUNNING = Daemonette.Ipc.ErrorCode.SERVICE_NOT_RUNNING,
+        SERVICE_ALREADY_RUNNING = Daemonette.Ipc.ErrorCode.SERVICE_ALREADY_RUNNING,
+        INVALID_SERVICE = Daemonette.Ipc.ErrorCode.INVALID_SERVICE,
+        STACK_NOT_FOUND = Daemonette.Ipc.ErrorCode.STACK_NOT_FOUND,
+        START_FAILED = Daemonette.Ipc.ErrorCode.START_FAILED,
+        INVALID_SETTINGS = Daemonette.Ipc.ErrorCode.INVALID_SETTINGS,
+        CONFIG_LOAD_FAILED = Daemonette.Ipc.ErrorCode.CONFIG_LOAD_FAILED,
+        CONFIG_SAVE_FAILED = Daemonette.Ipc.ErrorCode.CONFIG_SAVE_FAILED,
+        SERVICE_ALREADY_EXISTS = Daemonette.Ipc.ErrorCode.SERVICE_ALREADY_EXISTS
     }
 
     /**

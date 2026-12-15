@@ -239,6 +239,20 @@ namespace Daemonette.Ipc {
             connection.send_json (request.to_json_node ());
         }
 
+        /**
+         * Announces this client to the daemon (name, version, protocol).
+         * The callback receives the server info object, or a
+         * PROTOCOL_MISMATCH error when the daemon speaks another protocol.
+         */
+        public void handshake (string client_name, string client_version,
+                               owned ClientCallCallback? callback = null) {
+            var params = new Json.Object ();
+            params.set_string_member ("client", client_name);
+            params.set_string_member ("version", client_version);
+            params.set_string_member ("protocol", PROTOCOL_VERSION);
+            call (Methods.HANDSHAKE, params, (owned) callback);
+        }
+
         private void handle_request_timeout (PendingCall pending) {
             pending.timeout_id = 0;
             if (!pending_calls.has_key (pending.id.key)) {

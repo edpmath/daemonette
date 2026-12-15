@@ -17,7 +17,7 @@ namespace Daemonette.Daemon {
         public LogStore log_store { get; private set; }
         public string version { get; private set; }
 
-        private Gee.HashMap<string, ServiceRuntime> runtimes;
+        private Gee.HashMap<string, Ipc.ServiceRuntime> runtimes;
         private GLib.DateTime started_at;
         private bool signals_connected = false;
         private bool running = false;
@@ -35,7 +35,7 @@ namespace Daemonette.Daemon {
             this.server = server;
             this.log_store = log_store;
             this.version = version;
-            this.runtimes = new Gee.HashMap<string, ServiceRuntime> ();
+            this.runtimes = new Gee.HashMap<string, Ipc.ServiceRuntime> ();
             this.started_at = new GLib.DateTime.now_local ();
         }
 
@@ -63,7 +63,7 @@ namespace Daemonette.Daemon {
 
             started_at = new GLib.DateTime.now_local ();
             if (!service_manager.load_from_json () && service_manager.has_config_file ()) {
-                throw new DaemonError.CONFIG_LOAD_FAILED (
+                throw new Ipc.DaemonError.CONFIG_LOAD_FAILED (
                     "Could not load service configuration from " + service_manager.config_path);
             }
 
@@ -75,7 +75,7 @@ namespace Daemonette.Daemon {
             server.server_version = version;
             server.handler = new DaemonHandler (this);
             if (!server.start ()) {
-                throw new DaemonError.INTERNAL_ERROR ("Could not start the control socket server");
+                throw new Ipc.DaemonError.INTERNAL_ERROR ("Could not start the control socket server");
             }
 
             running = true;
@@ -87,12 +87,12 @@ namespace Daemonette.Daemon {
             return true;
         }
 
-        public ServiceRuntime runtime_for (string service_id) {
+        public Ipc.ServiceRuntime runtime_for (string service_id) {
             var runtime = runtimes.get (service_id);
             if (runtime != null) {
                 return runtime;
             }
-            runtime = new ServiceRuntime ();
+            runtime = new Ipc.ServiceRuntime ();
             runtimes.set (service_id, runtime);
             return runtime;
         }
@@ -102,7 +102,7 @@ namespace Daemonette.Daemon {
         }
 
         public Json.Object build_snapshot (ServiceDefinition service, bool include_config = true) {
-            return DaemonJson.service_snapshot (service, runtime_for (service.id), include_config);
+            return Ipc.DaemonJson.service_snapshot (service, runtime_for (service.id), include_config);
         }
 
         public Json.Object build_status (string? reason = null) {
@@ -158,7 +158,7 @@ namespace Daemonette.Daemon {
             counts.set_int_member ("stopping", stopping_count);
             counts.set_int_member ("failed", failed_count);
             counts.set_int_member ("stopped", stopped_count);
-            status.set_member ("services", DaemonJson.object_node (counts));
+            status.set_member ("services", Ipc.DaemonJson.object_node (counts));
 
             if (reason != null) {
                 status.set_string_member ("reason", reason);
@@ -173,7 +173,7 @@ namespace Daemonette.Daemon {
         public void publish_service_event (ServiceDefinition service) {
             var params = new Json.Object ();
             params.set_string_member ("service_id", service.id);
-            params.set_member ("service", DaemonJson.object_node (build_snapshot (service, true)));
+            params.set_member ("service", Ipc.DaemonJson.object_node (build_snapshot (service, true)));
             server.publish (Ipc.Events.SERVICE, service.id, params);
         }
 

@@ -19,8 +19,8 @@ namespace Daemonette.Tests {
 
         // Test editing a Compose service, seeded through a daemon snapshot
         var s_compose = new ServiceDefinition ("s_c", "Compose Svc", tmp_dir, "", "", "Stack", ServiceType.COMPOSE, "docker-compose.yml", "api");
-        var snapshot = Daemonette.Daemon.DaemonJson.service_snapshot (
-            s_compose, new Daemonette.Daemon.ServiceRuntime (), true);
+        var snapshot = Daemonette.Ipc.DaemonJson.service_snapshot (
+            s_compose, new Daemonette.Ipc.ServiceRuntime (), true);
         bridge.ingest_snapshot (snapshot, false);
 
         var edit_diag = new ServiceEditorDialog (null, bridge, "s_c");

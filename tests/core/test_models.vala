@@ -19,6 +19,30 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/models/service_status/display_string", test_service_status_display_string);
         GLib.Test.add_func ("/models/stack_status/display_string", test_stack_status_display_string);
         GLib.Test.add_func ("/models/app_settings/defaults", test_app_settings_defaults);
+        GLib.Test.add_func ("/models/app_settings/copy_from", test_app_settings_copy_from);
+    }
+
+    private void test_app_settings_copy_from () {
+        var source = new AppSettings ();
+        source.poll_interval_seconds = 9;
+        source.max_log_lines = 777;
+        source.enable_notifications = false;
+        source.autostart_on_login = true;
+        source.language = "es";
+        source.container_runtime = "podman";
+
+        var target = new AppSettings ();
+        target.copy_from (source);
+        assert_true (target.poll_interval_seconds == 9);
+        assert_true (target.max_log_lines == 777);
+        assert_false (target.enable_notifications);
+        assert_true (target.autostart_on_login);
+        assert_true (target.language == "es");
+        assert_true (target.container_runtime == "podman");
+
+        // Strings are copied by value, not shared.
+        source.language = "en";
+        assert_true (target.language == "es");
     }
 
     private void test_service_definition_defaults () {

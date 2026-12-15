@@ -21,7 +21,7 @@ namespace Daemonette {
             // Keep the application running in the background even if no windows are open
             hold ();
 
-            bridge = new DaemonBridge ();
+            bridge = new DaemonBridge (null, APP_VERSION);
             bridge.daemon_disconnected.connect (on_daemon_disconnected);
             bridge.action_failed.connect (on_action_failed);
 

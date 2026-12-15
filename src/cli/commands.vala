@@ -875,22 +875,23 @@ namespace Daemonette.Cli {
         }
 
         private static ExitCode map_rpc_error (Ipc.RpcError error) {
-            switch (error.code) {
-                case -32090: // CLIENT_NOT_CONNECTED
-                case -32092: // CLIENT_CLOSED
+            var code = (Ipc.ErrorCode) error.code;
+            switch (code) {
+                case Ipc.ErrorCode.CLIENT_NOT_CONNECTED:
+                case Ipc.ErrorCode.CLIENT_CLOSED:
                     return ExitCode.DAEMON_UNAVAILABLE;
-                case -32091: // CLIENT_TIMEOUT
+                case Ipc.ErrorCode.CLIENT_TIMEOUT:
                     return ExitCode.TIMEOUT;
-                case -32010: // SERVICE_NOT_FOUND
-                case -32014: // STACK_NOT_FOUND
+                case Ipc.ErrorCode.SERVICE_NOT_FOUND:
+                case Ipc.ErrorCode.STACK_NOT_FOUND:
                     return ExitCode.NOT_FOUND;
-                case -32011: // SERVICE_NOT_RUNNING
-                case -32012: // SERVICE_ALREADY_RUNNING
-                case -32019: // SERVICE_ALREADY_EXISTS
+                case Ipc.ErrorCode.SERVICE_NOT_RUNNING:
+                case Ipc.ErrorCode.SERVICE_ALREADY_RUNNING:
+                case Ipc.ErrorCode.SERVICE_ALREADY_EXISTS:
                     return ExitCode.INVALID_STATE;
-                case -32602: // INVALID_PARAMS
-                case -32013: // INVALID_SERVICE
-                case -32016: // INVALID_SETTINGS
+                case Ipc.ErrorCode.INVALID_PARAMS:
+                case Ipc.ErrorCode.INVALID_SERVICE:
+                case Ipc.ErrorCode.INVALID_SETTINGS:
                     return ExitCode.INVALID_INPUT;
                 default:
                     return ExitCode.ERROR;

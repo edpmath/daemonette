@@ -47,6 +47,7 @@ ipc_deps = core_deps + [
 
 ipc_sources = files(
   'src/ipc/protocol.vala',
+  'src/ipc/daemon_json.vala',
   'src/ipc/framing.vala',
   'src/ipc/json_line_connection.vala',
   'src/ipc/server.vala',
@@ -55,8 +56,7 @@ ipc_sources = files(
 
 # ------------------------------------------------------------------------------
 # GUI layer: GTK widgets, the GTK-specific ANSI renderer, and the daemon client
-# bridge. daemon_json.vala is the shared, GTK-free JSON contract for service
-# snapshots; the GUI reuses it so both sides speak the same format.
+# bridge.
 # ------------------------------------------------------------------------------
 gui_sources = files(
   'src/gui/ansi_renderer.vala',
@@ -65,7 +65,6 @@ gui_sources = files(
   'src/gui/tray_indicator.vala',
   'src/gui/service_editor_dialog.vala',
   'src/gui/log_viewer_window.vala',
-  'src/daemon/daemon_json.vala',
 )
 
 app_version_arg = '-DAPP_VERSION="' + meson.project_version() + '"'
@@ -109,7 +108,6 @@ endif
 # and logs; it links only against core/ipc and never against GTK.
 # ------------------------------------------------------------------------------
 daemon_sources = files(
-  'src/daemon/daemon_json.vala',
   'src/daemon/log_store.vala',
   'src/daemon/handler.vala',
   'src/daemon/controller.vala',
