@@ -13,6 +13,45 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/core/process_runner/mixed_docker_and_process_stack", test_mixed_docker_and_process_stack);
         GLib.Test.add_func ("/core/process_runner/exit_event_manual_stop", test_exit_event_manual_stop);
         GLib.Test.add_func ("/core/process_runner/exit_event_failure", test_exit_event_failure);
+        GLib.Test.add_func ("/core/process_runner/stop_all_cancels_auto_restart", test_stop_all_cancels_auto_restart);
+    }
+
+    private static void pump_loop (uint milliseconds) {
+        var loop = new GLib.MainLoop ();
+        GLib.Timeout.add (milliseconds, () => {
+            loop.quit ();
+            return GLib.Source.REMOVE;
+        });
+        loop.run ();
+    }
+
+    private void test_stop_all_cancels_auto_restart () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_restart_XXXXXX");
+        var mgr = new ServiceManager (tmp_dir);
+        var runner = new ProcessRunner (mgr);
+
+        var service = new ServiceDefinition ("srv_crash", "Crash", tmp_dir, "exit 3");
+        service.use_shell = true;
+        service.auto_restart = true;
+        mgr.add_service (service);
+
+        int starts = 0;
+        runner.status_changed.connect ((s_id, status) => {
+            if (s_id == service.id && status == ServiceStatus.STARTING) {
+                starts++;
+            }
+        });
+
+        assert_true (runner.start_service (service));
+        pump_loop (1000); // let it crash and schedule the 2 s auto-restart
+        assert_true (service.status == ServiceStatus.FAILED);
+
+        runner.stop_all ();
+        pump_loop (3000); // longer than the auto-restart delay
+        assert_true (starts == 1);
+        assert_false (runner.is_running (service.id));
+
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
     }
 
     private void test_start_and_capture_output () {

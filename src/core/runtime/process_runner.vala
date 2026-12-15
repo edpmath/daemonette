@@ -9,6 +9,11 @@ namespace Daemonette {
         private ServiceManager service_manager;
         private Gee.HashMap<string, ActiveProcess> active_processes;
         private Gee.HashMap<string, LogRingBuffer> log_buffers;
+        // Pending restart work per service: the timeout that will start it
+        // again and, for restart-after-stop, the status handler that arms it.
+        // stop_all () cancels both so a shutdown is final.
+        private Gee.HashMap<string, uint> restart_timeouts;
+        private Gee.HashMap<string, ulong> restart_handlers;
 
         public signal void output_received (string service_id, string line, bool is_stderr);
         public signal void status_changed (string service_id, ServiceStatus new_status);
@@ -43,6 +48,8 @@ namespace Daemonette {
             this.service_manager = service_manager;
             this.active_processes = new Gee.HashMap<string, ActiveProcess> ();
             this.log_buffers = new Gee.HashMap<string, LogRingBuffer> ();
+            this.restart_timeouts = new Gee.HashMap<string, uint> ();
+            this.restart_handlers = new Gee.HashMap<string, ulong> ();
 
             this.service_manager.services_reloaded.connect (() => {
                 sync_docker_services_status ();
@@ -487,20 +494,59 @@ namespace Daemonette {
         }
 
         private void schedule_service_restart_after_stop (ServiceDefinition service, string? variant_id) {
+            cancel_pending_restart (service.id);
+
             ulong handler_id = 0;
             handler_id = status_changed.connect ((s_id, status) => {
                 if (s_id != service.id || (status != ServiceStatus.STOPPED && status != ServiceStatus.FAILED)) {
                     return;
                 }
+                restart_handlers.unset (service.id);
                 this.disconnect (handler_id);
-                GLib.Timeout.add (300, () => {
+                uint timeout_id = GLib.Timeout.add (300, () => {
+                    restart_timeouts.unset (service.id);
                     start_service (service, variant_id);
                     return GLib.Source.REMOVE;
                 });
+                restart_timeouts.set (service.id, timeout_id);
             });
+            restart_handlers.set (service.id, handler_id);
+        }
+
+        /**
+         * Cancels a scheduled restart (crash auto-restart or restart-after-stop)
+         * so the service stays down.
+         */
+        private void cancel_pending_restart (string service_id) {
+            if (restart_handlers.has_key (service_id)) {
+                ulong handler_id = restart_handlers.get (service_id);
+                restart_handlers.unset (service_id);
+                this.disconnect (handler_id);
+            }
+
+            if (restart_timeouts.has_key (service_id)) {
+                uint timeout_id = restart_timeouts.get (service_id);
+                restart_timeouts.unset (service_id);
+                GLib.Source.remove (timeout_id);
+            }
         }
 
         public void stop_all () {
+            // Drop scheduled restarts first: active processes are stopped below
+            // and a pending auto-restart must not resurrect them mid-shutdown.
+            var pending = new Gee.ArrayList<string> ();
+            foreach (var service_id in restart_handlers.keys) {
+                pending.add (service_id);
+            }
+            foreach (var service_id in restart_timeouts.keys) {
+                if (!pending.contains (service_id)) {
+                    pending.add (service_id);
+                }
+            }
+            foreach (var service_id in pending) {
+                cancel_pending_restart (service_id);
+            }
+
             var keys = new Gee.ArrayList<string> ();
             foreach (var k in active_processes.keys) {
                 keys.add (k);
@@ -658,12 +704,15 @@ namespace Daemonette {
         }
 
         private void schedule_crash_auto_restart (ServiceDefinition service) {
-            GLib.Timeout.add_seconds (2, () => {
+            cancel_pending_restart (service.id);
+            uint timeout_id = GLib.Timeout.add_seconds (2, () => {
+                restart_timeouts.unset (service.id);
                 if (!is_running (service.id)) {
                     start_service (service, service.active_variant_id);
                 }
                 return GLib.Source.REMOVE;
             });
+            restart_timeouts.set (service.id, timeout_id);
         }
 
         private void notify_crash (ServiceDefinition service, string reason) {
