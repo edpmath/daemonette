@@ -327,27 +327,58 @@ namespace Daemonette {
         }
 
         /**
+         * Copies every configuration field from source into this service
+         * without touching runtime state or regenerating identifiers.
+         */
+        public void copy_config_from (ServiceDefinition source) {
+            id = source.id;
+            name = source.name;
+            stack = source.stack;
+            service_type = source.service_type;
+            compose_file = source.compose_file;
+            compose_service = source.compose_service;
+            container_name = source.container_name;
+            working_directory = source.working_directory;
+            command = source.command;
+            url = source.url;
+            use_shell = source.use_shell;
+            load_dotenv = source.load_dotenv;
+            auto_restart = source.auto_restart;
+            autostart = source.autostart;
+
+            environment.clear ();
+            foreach (var entry in source.environment.entries) {
+                environment.set (entry.key, entry.value);
+            }
+
+            variants.clear ();
+            foreach (var variant in source.variants) {
+                variants.add (variant.clone ());
+            }
+        }
+
+        /**
+         * Clones this service preserving its id and the ids of its variants.
+         * Used for in-place edits and rollback backups.
+         */
+        public ServiceDefinition clone_as_is () {
+            var copy = new ServiceDefinition ("", "", "", "");
+            copy.copy_config_from (this);
+            return copy;
+        }
+
+        /**
          * Clones this service with a newly generated ID and name
-         * for the "Duplicate Service" feature.
+         * for the "Duplicate Service" feature. Variants get new IDs too
+         * so a copy never shares identity with the original.
          */
         public ServiceDefinition clone_as_new (string new_name) {
-            string new_id = "srv_" + GLib.Uuid.string_random ();
-            var copy = new ServiceDefinition (new_id, new_name, this.working_directory, this.command, this.url, this.stack, this.service_type, this.compose_file, this.compose_service, this.container_name);
-            copy.use_shell = this.use_shell;
-            copy.load_dotenv = this.load_dotenv;
-            copy.auto_restart = this.auto_restart;
-            copy.autostart = this.autostart;
-
-            foreach (var entry in this.environment.entries) {
-                copy.environment.set (entry.key, entry.value);
+            var copy = clone_as_is ();
+            copy.id = "srv_" + GLib.Uuid.string_random ();
+            copy.name = new_name;
+            foreach (var variant in copy.variants) {
+                variant.id = "var_" + GLib.Uuid.string_random ();
             }
-
-            foreach (var v in this.variants) {
-                var v_copy = v.clone ();
-                v_copy.id = "var_" + GLib.Uuid.string_random ();
-                copy.variants.add (v_copy);
-            }
-
             return copy;
         }
     }

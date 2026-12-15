@@ -270,18 +270,17 @@ namespace Daemonette.Daemon {
             }
 
             // Parse into a copy first so a malformed patch cannot leave the
-            // live ServiceDefinition half-updated.
-            var candidate = service.clone_as_new (service.name);
-            candidate.id = service.id;
+            // live ServiceDefinition half-updated. clone_as_is () keeps the
+            // service and variant ids stable across the edit.
+            var candidate = service.clone_as_is ();
             DaemonJson.apply_service_config (payload, candidate, false);
             DaemonJson.validate_service (candidate);
 
-            var backup = service.clone_as_new (service.name);
-            backup.id = service.id;
-            apply_config_to_existing (candidate, service);
+            var backup = service.clone_as_is ();
+            service.copy_config_from (candidate);
 
             if (!controller.service_manager.try_update_service (service)) {
-                apply_config_to_existing (backup, service);
+                service.copy_config_from (backup);
                 throw new DaemonError.CONFIG_SAVE_FAILED ("Could not save the service configuration");
             }
             reply_service (connection, request, service);
@@ -508,30 +507,5 @@ namespace Daemonette.Daemon {
             target.container_runtime = source.container_runtime;
         }
 
-        private static void apply_config_to_existing (ServiceDefinition source, ServiceDefinition target) {
-            target.name = source.name;
-            target.stack = source.stack;
-            target.service_type = source.service_type;
-            target.compose_file = source.compose_file;
-            target.compose_service = source.compose_service;
-            target.container_name = source.container_name;
-            target.working_directory = source.working_directory;
-            target.command = source.command;
-            target.url = source.url;
-            target.use_shell = source.use_shell;
-            target.load_dotenv = source.load_dotenv;
-            target.auto_restart = source.auto_restart;
-            target.autostart = source.autostart;
-
-            target.environment.clear ();
-            foreach (var entry in source.environment.entries) {
-                target.environment.set (entry.key, entry.value);
-            }
-
-            target.variants.clear ();
-            foreach (var variant in source.variants) {
-                target.variants.add (variant.clone ());
-            }
-        }
     }
 }

@@ -12,6 +12,7 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/models/docker_container_info/properties_and_formatting", test_docker_container_info);
         GLib.Test.add_func ("/models/service_definition/find_variant", test_find_variant);
         GLib.Test.add_func ("/models/service_definition/clone_as_new", test_clone_as_new);
+        GLib.Test.add_func ("/models/service_definition/clone_as_is", test_clone_as_is);
         GLib.Test.add_func ("/models/service_type/enum_conversion", test_service_type_enum);
         GLib.Test.add_func ("/models/process_metrics/formatting", test_process_metrics_formatting);
         GLib.Test.add_func ("/models/process_metrics/reset", test_process_metrics_reset);
@@ -209,6 +210,32 @@ namespace Daemonette.Tests {
         assert_true (cloned_variant.id != "var_orig");
         assert_true (cloned_variant.name == "Debug");
         assert_true (cloned_variant.command == "python run.py --debug");
+    }
+
+    private void test_clone_as_is () {
+        var original = new ServiceDefinition ("srv_keep", "Worker", "/w", "run", "", "Stack", ServiceType.PROCESS);
+        original.environment.set ("PORT", "8080");
+        original.variants.add (new ServiceVariant ("var_keep", "Debug", "run --debug"));
+
+        var clone = original.clone_as_is ();
+        assert_true (clone.id == "srv_keep");
+        assert_true (clone.name == "Worker");
+        assert_true (clone.environment.get ("PORT") == "8080");
+        assert_true (clone.variants.size == 1);
+        assert_true (clone.variants.get (0).id == "var_keep");
+
+        // The clone is a deep copy: mutating the original does not leak.
+        original.environment.set ("PORT", "9090");
+        original.variants.get (0).name = "Changed";
+        assert_true (clone.environment.get ("PORT") == "8080");
+        assert_true (clone.variants.get (0).name == "Debug");
+
+        // copy_config_from overwrites an existing definition in place.
+        var target = new ServiceDefinition ("", "", "", "");
+        target.copy_config_from (original);
+        assert_true (target.id == "srv_keep");
+        assert_true (target.environment.get ("PORT") == "9090");
+        assert_true (target.variants.get (0).id == "var_keep");
     }
 
     private void test_process_metrics_formatting () {

@@ -7,6 +7,7 @@ namespace Daemonette.Tests {
     public void register_daemon_controller_tests () {
         GLib.Test.add_func ("/daemon/controller/status_and_settings", test_status_and_settings);
         GLib.Test.add_func ("/daemon/controller/service_crud", test_service_crud);
+        GLib.Test.add_func ("/daemon/controller/update_preserves_variant_ids", test_update_preserves_variant_ids);
         GLib.Test.add_func ("/daemon/controller/lifecycle_and_logs", test_lifecycle_and_logs);
         GLib.Test.add_func ("/daemon/controller/stack_operations", test_stack_operations);
         GLib.Test.add_func ("/daemon/controller/config_set", test_config_set);
@@ -620,6 +621,72 @@ namespace Daemonette.Tests {
             GLib.error ("services.remove returned no object");
         }
         assert_true (removed.get_boolean_member ("removed"));
+
+        client.close ();
+        assert_true (harness.shutdown_daemon ());
+        harness.destroy ();
+    }
+
+    private void test_update_preserves_variant_ids () {
+        var harness = new DaemonTestHarness ("daemonette_test_daemon_variant_update_XXXXXX");
+        harness.start_daemon ();
+        var client = connect_daemon_client (harness.socket_path);
+
+        var add_params = service_payload ("srv_variant", "Variant", "", "sleep 20");
+        var service_object = add_params.get_object_member ("service");
+        var variants = new Json.Array ();
+        var variant = new Json.Object ();
+        variant.set_string_member ("id", "var_keep");
+        variant.set_string_member ("name", "Original");
+        variant.set_string_member ("command", "sleep 20");
+        variants.add_element (Daemonette.Daemon.DaemonJson.object_node (variant));
+        service_object.set_array_member ("variants", variants);
+        assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_ADD, add_params));
+
+        var start_params = service_id_params ("srv_variant");
+        start_params.set_string_member ("variant_id", "var_keep");
+        assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_START, start_params));
+
+        var service = get_service (client, "srv_variant");
+        assert_nonnull (service);
+        if (service == null) {
+            GLib.error ("services.get returned no service");
+        }
+        assert_true (service.get_string_member ("active_variant_id") == "var_keep");
+
+        // Updating unrelated fields must not regenerate ids (A-1 regression).
+        var patch = new Json.Object ();
+        patch.set_string_member ("id", "srv_variant");
+        patch.set_string_member ("name", "Variant Renamed");
+        var update_params = new Json.Object ();
+        update_params.set_member ("service", Daemonette.Daemon.DaemonJson.object_node (patch));
+        assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_UPDATE, update_params));
+
+        service = get_service (client, "srv_variant");
+        assert_nonnull (service);
+        if (service == null) {
+            GLib.error ("services.get returned no service");
+        }
+        assert_true (service.get_string_member ("name") == "Variant Renamed");
+        var config = service.get_object_member ("config");
+        assert_true (config.get_array_member ("variants").get_length () == 1);
+        assert_true (config.get_array_member ("variants")
+            .get_object_element (0).get_string_member ("id") == "var_keep");
+        assert_true (service.get_string_member ("active_variant_id") == "var_keep");
+
+        daemon_call (client, Ipc.Methods.SERVICES_STOP, service_id_params ("srv_variant"));
+        assert_true (wait_for_condition (() => {
+            return harness.process_runner.get_pid ("srv_variant") == 0;
+        }, 8000));
+
+        // Restarting by the active variant id must still resolve.
+        var restart_params = service_id_params ("srv_variant");
+        restart_params.set_string_member ("variant_id", "var_keep");
+        assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_RESTART, restart_params));
+        daemon_call (client, Ipc.Methods.SERVICES_STOP, service_id_params ("srv_variant"));
+        assert_true (wait_for_condition (() => {
+            return harness.process_runner.get_pid ("srv_variant") == 0;
+        }, 8000));
 
         client.close ();
         assert_true (harness.shutdown_daemon ());
