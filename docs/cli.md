@@ -33,7 +33,8 @@ daemonettectl [GLOBAL OPTIONS] COMMAND [ARGS]
 | `schema [--json]` | Print the machine-readable command contract. |
 
 `SERVICE` is a service id or a unique name. An ambiguous name is rejected with
-exit code `6` and the matching ids.
+exit code `6` and the matching ids. `status SERVICE` cannot be combined with
+`--stack`; that is a usage error (exit code `2`).
 
 ### Global options
 
@@ -83,6 +84,8 @@ on `add` it starts a new one. Supported flags: `--id` (add only), `--name`,
 - `logs --follow --json` prints one
   `{"service_id", "timestamp", "text", "is_stderr"}` per line.
 - Colors are disabled automatically when stdout is not a TTY.
+- `logs --follow` and `status --watch` exit with code `3` when the daemon
+  connection is lost, instead of waiting forever.
 
 ## Exit codes
 

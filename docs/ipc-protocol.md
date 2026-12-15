@@ -144,6 +144,11 @@ Service errors use application codes in the `-32000..-32099` range, for
 example `SERVICE_NOT_FOUND`, `SERVICE_NOT_RUNNING`, or `INVALID_SERVICE`.
 See [Error codes](#error-codes) for the complete list.
 
+`services.update` is rejected with `SERVICE_ALREADY_RUNNING` while the service
+is running: the live process keeps its old command and environment, so an
+edit would be misleading. Stop the service first. `config.set` with a
+`services` array likewise requires every service to be stopped.
+
 ### ServiceSnapshot
 
 ```json
