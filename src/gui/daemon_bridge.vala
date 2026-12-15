@@ -85,9 +85,19 @@ namespace Daemonette {
                 // IpcClient re-sends its subscriptions after a reconnect.
                 return;
             }
+
+            // Mark optimistically so overlapping calls do not duplicate the
+            // requests; a failure clears it so the next reconnect retries.
             subscriptions_ready = true;
-            client.subscribe_events ({ Ipc.Events.SERVICE, Ipc.Events.DAEMON }, null, null);
-            client.subscribe_events ({ Ipc.Events.LOG }, null, null);
+            client.subscribe_events ({ Ipc.Events.SERVICE, Ipc.Events.DAEMON }, null,
+                on_subscription_reply);
+            client.subscribe_events ({ Ipc.Events.LOG }, null, on_subscription_reply);
+        }
+
+        private void on_subscription_reply (Json.Node? node, Ipc.RpcError? error) {
+            if (error != null) {
+                subscriptions_ready = false;
+            }
         }
 
         public void refresh_all () {
@@ -558,7 +568,7 @@ namespace Daemonette {
                                    string timestamp) {
             var buffer = get_log_buffer (service_id);
             buffer.append_entry (new LogEntry (text, is_stderr,
-                parse_timestamp (timestamp)));
+                parse_timestamp (timestamp) ?? new GLib.DateTime.now_local ()));
             output_received (service_id, text, is_stderr);
         }
 
@@ -570,7 +580,8 @@ namespace Daemonette {
             buffer.append_entry (new LogEntry (
                 get_string (line, "text", ""),
                 get_bool (line, "is_stderr", false),
-                parse_timestamp (get_string (line, "timestamp", ""))));
+                parse_timestamp (get_string (line, "timestamp", ""))
+                    ?? new GLib.DateTime.now_local ()));
         }
 
         /* -----------------------------------------------------------------
@@ -667,9 +678,13 @@ X-GNOME-Autostart-enabled=true
          * JSON helpers
          * ----------------------------------------------------------------- */
 
-        private static GLib.DateTime parse_timestamp (string timestamp) {
+        /**
+         * Parses an ISO-8601 timestamp. Returns null for empty or malformed
+         * values; callers decide on a fallback.
+         */
+        private static GLib.DateTime? parse_timestamp (string timestamp) {
             if (timestamp.strip () == "") {
-                return new GLib.DateTime.now_local ();
+                return null;
             }
             return new GLib.DateTime.from_iso8601 (timestamp, new GLib.TimeZone.local ());
         }
