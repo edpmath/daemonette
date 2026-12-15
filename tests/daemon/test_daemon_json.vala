@@ -159,6 +159,17 @@ namespace Daemonette.Tests {
             invalid_rejected = e.code == (int) Daemonette.Ipc.DaemonError.INVALID_SERVICE;
         }
         assert_true (invalid_rejected);
+
+        // Unknown service_type values must be rejected rather than falling back.
+        var bad_type = new Json.Object ();
+        bad_type.set_string_member ("service_type", "kubernetes");
+        bool bad_type_rejected = false;
+        try {
+            Daemonette.Ipc.DaemonJson.apply_service_config (bad_type, service, false);
+        } catch (Daemonette.Ipc.DaemonError e) {
+            bad_type_rejected = e.code == (int) Daemonette.Ipc.DaemonError.INVALID_SERVICE;
+        }
+        assert_true (bad_type_rejected);
     }
 
     private void test_validate_service () {

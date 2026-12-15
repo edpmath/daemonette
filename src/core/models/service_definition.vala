@@ -21,21 +21,41 @@ namespace Daemonette {
             }
         }
 
-        public static ServiceType from_string_id (string? str) {
-            if (str == null) return PROCESS;
-            switch (str.down ()) {
+        /**
+         * Parses a service_type identifier strictly. Returns false for null or
+         * unknown strings so IPC validation can reject invalid inputs while
+         * persisted-config loading can still fall back safely.
+         */
+        public static bool try_parse (string? str, out ServiceType service_type) {
+            service_type = PROCESS;
+            if (str == null) {
+                return false;
+            }
+            switch (str.strip ().down ()) {
                 case "docker":
                 case "container":
-                    return DOCKER;
+                    service_type = DOCKER;
+                    return true;
                 case "compose":
                 case "docker-compose":
                 case "docker_compose":
-                    return COMPOSE;
+                    service_type = COMPOSE;
+                    return true;
                 case "process":
                 case "native":
+                    service_type = PROCESS;
+                    return true;
                 default:
-                    return PROCESS;
+                    return false;
             }
+        }
+
+        public static ServiceType from_string_id (string? str) {
+            ServiceType parsed;
+            if (try_parse (str, out parsed)) {
+                return parsed;
+            }
+            return PROCESS;
         }
 
         public string to_display_string () {

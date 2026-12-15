@@ -208,11 +208,7 @@ namespace Daemonette.Ipc {
         private static void apply_identity_config (Json.Object object, ServiceDefinition service,
                                                    bool is_new) throws DaemonError {
             if (object.has_member ("id")) {
-                string id = require_string (object, "id");
-                if (!is_new && service.id != id) {
-                    throw new DaemonError.INVALID_SERVICE ("Service id cannot be changed");
-                }
-                service.id = id.strip ();
+                apply_service_id (object, service, is_new);
             }
             if (object.has_member ("name")) {
                 service.name = require_string (object, "name");
@@ -221,8 +217,27 @@ namespace Daemonette.Ipc {
                 service.stack = optional_string (object, "stack") ?? "";
             }
             if (object.has_member ("service_type")) {
-                service.service_type = ServiceType.from_string_id (require_string (object, "service_type"));
+                apply_service_type (object, service);
             }
+        }
+
+        private static void apply_service_id (Json.Object object, ServiceDefinition service,
+                                              bool is_new) throws DaemonError {
+            string id = require_string (object, "id");
+            if (!is_new && service.id != id) {
+                throw new DaemonError.INVALID_SERVICE ("Service id cannot be changed");
+            }
+            service.id = id.strip ();
+        }
+
+        private static void apply_service_type (Json.Object object, ServiceDefinition service) throws DaemonError {
+            string raw_type = require_string (object, "service_type");
+            ServiceType parsed;
+            if (!ServiceType.try_parse (raw_type, out parsed)) {
+                throw new DaemonError.INVALID_SERVICE (
+                    "service_type must be process, docker, or compose");
+            }
+            service.service_type = parsed;
         }
 
         private static void apply_process_config (Json.Object object, ServiceDefinition service) throws DaemonError {
@@ -312,18 +327,23 @@ namespace Daemonette.Ipc {
 
             var variant = new ServiceVariant (id, name, command, url, use_shell, icon);
             if (object.has_member ("environment")) {
-                var environment = require_object_member (object, "environment");
-                foreach (var member in environment.get_members ()) {
-                    var node = environment.get_member (member);
-                    if (node == null || node.get_node_type () != Json.NodeType.VALUE ||
-                        node.get_value_type () != typeof (string)) {
-                        throw new DaemonError.INVALID_SERVICE (
-                            "Variant environment value '%s' must be a string".printf (member));
-                    }
-                    variant.environment.set (member, node.get_string ());
-                }
+                apply_variant_environment (object, variant);
             }
             return variant;
+        }
+
+        private static void apply_variant_environment (Json.Object object,
+                                                       ServiceVariant variant) throws DaemonError {
+            var environment = require_object_member (object, "environment");
+            foreach (var member in environment.get_members ()) {
+                var node = environment.get_member (member);
+                if (node == null || node.get_node_type () != Json.NodeType.VALUE ||
+                    node.get_value_type () != typeof (string)) {
+                    throw new DaemonError.INVALID_SERVICE (
+                        "Variant environment value '%s' must be a string".printf (member));
+                }
+                variant.environment.set (member, node.get_string ());
+            }
         }
 
         public static void validate_service (ServiceDefinition service) throws DaemonError {
@@ -373,23 +393,10 @@ namespace Daemonette.Ipc {
         }
 
         public static void apply_settings (Json.Object object, AppSettings settings) throws DaemonError {
-            var poll = optional_int (object, "poll_interval_seconds");
-            if (poll != null) {
-                int value = poll;
-                if (value < 1 || value > 3600) {
-                    throw new DaemonError.INVALID_SETTINGS ("poll_interval_seconds must be between 1 and 3600");
-                }
-                settings.poll_interval_seconds = value;
-            }
-
-            var max_lines = optional_int (object, "max_log_lines");
-            if (max_lines != null) {
-                int value = max_lines;
-                if (value < 50 || value > 100000) {
-                    throw new DaemonError.INVALID_SETTINGS ("max_log_lines must be between 50 and 100000");
-                }
-                settings.max_log_lines = value;
-            }
+            apply_settings_int_range (object, "poll_interval_seconds", 1, 3600,
+                (value) => { settings.poll_interval_seconds = value; });
+            apply_settings_int_range (object, "max_log_lines", 50, 100000,
+                (value) => { settings.max_log_lines = value; });
 
             if (object.has_member ("enable_notifications")) {
                 settings.enable_notifications = optional_bool (object, "enable_notifications");
@@ -398,20 +405,44 @@ namespace Daemonette.Ipc {
                 settings.autostart_on_login = optional_bool (object, "autostart_on_login");
             }
             if (object.has_member ("language")) {
-                string language = require_string (object, "language");
-                if (language != "system" && language != "en" && language != "es") {
-                    throw new DaemonError.INVALID_SETTINGS ("language must be system, en, or es");
-                }
-                settings.language = language;
+                settings.language = validate_language_setting (object);
             }
-
             if (object.has_member ("container_runtime")) {
-                string runtime = require_string (object, "container_runtime");
-                if (runtime != "auto" && runtime != "docker" && runtime != "podman") {
-                    throw new DaemonError.INVALID_SETTINGS ("container_runtime must be auto, docker, or podman");
-                }
-                settings.container_runtime = runtime;
+                settings.container_runtime = validate_runtime_setting (object);
             }
+        }
+
+        private delegate void IntSettingSetter (int value);
+
+        private static void apply_settings_int_range (Json.Object object, string member,
+                                                      int min_val, int max_val,
+                                                      IntSettingSetter setter) throws DaemonError {
+            var parsed = optional_int (object, member);
+            if (parsed == null) {
+                return;
+            }
+            int value = parsed;
+            if (value < min_val || value > max_val) {
+                throw new DaemonError.INVALID_SETTINGS (
+                    "%s must be between %d and %d".printf (member, min_val, max_val));
+            }
+            setter (value);
+        }
+
+        private static string validate_language_setting (Json.Object object) throws DaemonError {
+            string language = require_string (object, "language");
+            if (language != "system" && language != "en" && language != "es") {
+                throw new DaemonError.INVALID_SETTINGS ("language must be system, en, or es");
+            }
+            return language;
+        }
+
+        private static string validate_runtime_setting (Json.Object object) throws DaemonError {
+            string runtime = require_string (object, "container_runtime");
+            if (runtime != "auto" && runtime != "docker" && runtime != "podman") {
+                throw new DaemonError.INVALID_SETTINGS ("container_runtime must be auto, docker, or podman");
+            }
+            return runtime;
         }
 
         /* -----------------------------------------------------------------

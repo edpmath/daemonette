@@ -94,6 +94,13 @@ namespace Daemonette.Tests {
         assert_true (ServiceType.from_string_id (null) == ServiceType.PROCESS);
         assert_true (ServiceType.from_string_id ("random_invalid") == ServiceType.PROCESS);
 
+        ServiceType parsed;
+        assert_true (ServiceType.try_parse ("podman", out parsed) == false);
+        assert_true (ServiceType.try_parse (null, out parsed) == false);
+        assert_true (ServiceType.try_parse (" docker ", out parsed) && parsed == ServiceType.DOCKER);
+        assert_true (ServiceType.try_parse ("compose", out parsed) && parsed == ServiceType.COMPOSE);
+        assert_true (ServiceType.try_parse ("process", out parsed) && parsed == ServiceType.PROCESS);
+
         assert_true (ServiceType.PROCESS.to_display_string () != "");
         assert_true (ServiceType.DOCKER.to_display_string () != "");
         assert_true (ServiceType.COMPOSE.to_display_string () != "");

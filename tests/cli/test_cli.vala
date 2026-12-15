@@ -217,12 +217,28 @@ namespace Daemonette.Tests {
     }
 
     private static void add_test_service (string socket) {
-        var result = run_cli ({ "--socket", socket, "add",
+        var result = run_cli ({ "--socket", socket, "--json", "add",
             "--id", "srv_cli_test",
             "--name", "CLI Test",
             "--stack", "cli",
+            "--env", "PORT=3000",
+            "--env", "MODE=test",
             "--command", "echo CLI_SUBPROCESS_MARKER; sleep 20" });
         assert_exit (result, 0);
+
+        var env = parse_json (result.stdout_text)
+            .get_object_member ("service")
+            .get_object_member ("config")
+            .get_object_member ("environment");
+        assert_true (env.get_string_member ("PORT") == "3000");
+        assert_true (env.get_string_member ("MODE") == "test");
+
+        // Invalid --type must fail with INVALID_INPUT (exit 6), not become process.
+        var bad_type = run_cli ({ "--socket", socket, "add",
+            "--name", "Bad Type",
+            "--type", "kubernetes",
+            "--command", "true" });
+        assert_exit (bad_type, 6);
     }
 
     private static void assert_status_snapshot (string socket) {
@@ -338,6 +354,19 @@ namespace Daemonette.Tests {
 
         var still_there = run_cli ({ "--socket", socket, "--json", "status", "srv_cli_test" });
         assert_exit (still_there, 0);
+
+        var dry_env = run_cli ({ "--dry-run", "add",
+            "--name", "Env Dry",
+            "--command", "true",
+            "--env", "ALPHA=1",
+            "--env", "BETA=two=2" });
+        assert_exit (dry_env, 0);
+        var dry_env_json = parse_json (dry_env.stdout_text)
+            .get_object_member ("params")
+            .get_object_member ("service")
+            .get_object_member ("environment");
+        assert_true (dry_env_json.get_string_member ("ALPHA") == "1");
+        assert_true (dry_env_json.get_string_member ("BETA") == "two=2");
 
         var removed = run_cli ({ "--socket", socket, "--yes", "remove", "srv_cli_test" });
         assert_exit (removed, 0);

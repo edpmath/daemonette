@@ -84,12 +84,19 @@ namespace Daemonette.Cli {
             }
 
             if (reference != null) {
-                if (stack != null && stack.strip () != "") {
-                    return usage_error ("--stack cannot be combined with a single service");
-                }
-                return run_status_single (reference, watch);
+                return validate_single_status (reference, stack, watch);
             }
+            return run_status_all (stack, watch);
+        }
 
+        private int validate_single_status (string reference, string? stack, bool watch) {
+            if (stack != null && stack.strip () != "") {
+                return usage_error ("--stack cannot be combined with a single service");
+            }
+            return run_status_single (reference, watch);
+        }
+
+        private int run_status_all (string? stack, bool watch) {
             int exit_code;
             var status = call_daemon (Ipc.Methods.DAEMON_STATUS, null, out exit_code);
             if (status == null) {
@@ -107,11 +114,7 @@ namespace Daemonette.Cli {
             if (list == null) {
                 return exit_code;
             }
-            var services = CliOutput.json_array (list, "services");
-            if (services == null) {
-                services = new Json.Array ();
-            }
-
+            var services = CliOutput.json_array (list, "services") ?? new Json.Array ();
             if (!watch) {
                 output.print_status (status, services);
                 return 0;
@@ -275,53 +278,65 @@ namespace Daemonette.Cli {
             var stopped = new Json.Array ();
             var failed = new Json.Array ();
             if (services != null) {
-                foreach (var node in services.get_elements ()) {
-                    var service = CliOutput.node_object (node);
-                    if (service == null) {
-                        continue;
-                    }
-                    string status = CliOutput.json_string (service, "status", "stopped");
-                    if (status != "running" && status != "starting") {
-                        continue;
-                    }
-
-                    string id = CliOutput.json_string (service, "id", "");
-                    if (id == "") {
-                        continue;
-                    }
-                    if (options.dry_run) {
-                        stopped.add_string_element (id);
-                        continue;
-                    }
-
-                    var stop_params = new Json.Object ();
-                    stop_params.set_string_member ("id", id);
-                    Json.Object? result;
-                    Ipc.RpcError? error = null;
-                    var cli = client;
-                    if (cli == null || !cli.call (Ipc.Methods.SERVICES_STOP, stop_params, out result, out error)) {
-                        failed.add_string_element (id);
-                        if (error != null) {
-                            output.print_error (error.code, error.message, map_rpc_error (error));
-                        }
-                        continue;
-                    }
-                    stopped.add_string_element (id);
-                }
+                stop_running_services (services, stopped, failed);
             }
 
+            print_stop_all_summary (stopped, failed);
+            return failed.get_length () == 0 ? 0 : (int) ExitCode.ERROR;
+        }
+
+        private void stop_running_services (Json.Array services, Json.Array stopped, Json.Array failed) {
+            foreach (var node in services.get_elements ()) {
+                stop_one_running_service (CliOutput.node_object (node), stopped, failed);
+            }
+        }
+
+        private void stop_one_running_service (Json.Object? service, Json.Array stopped, Json.Array failed) {
+            if (service == null) {
+                return;
+            }
+            string status = CliOutput.json_string (service, "status", "stopped");
+            if (status != "running" && status != "starting") {
+                return;
+            }
+            string id = CliOutput.json_string (service, "id", "");
+            if (id == "") {
+                return;
+            }
+            if (options.dry_run) {
+                stopped.add_string_element (id);
+                return;
+            }
+
+            var stop_params = new Json.Object ();
+            stop_params.set_string_member ("id", id);
+            Json.Object? result;
+            Ipc.RpcError? error = null;
+            var cli = client;
+            if (cli != null && cli.call (Ipc.Methods.SERVICES_STOP, stop_params, out result, out error)) {
+                stopped.add_string_element (id);
+                return;
+            }
+
+            failed.add_string_element (id);
+            if (error != null) {
+                output.print_error (error.code, error.message, map_rpc_error (error));
+            }
+        }
+
+        private void print_stop_all_summary (Json.Array stopped, Json.Array failed) {
             if (options.json_output) {
                 var result = new Json.Object ();
                 result.set_array_member ("stopped", stopped);
                 result.set_array_member ("failed", failed);
                 output.print_json (result);
-            } else if (stopped.get_length () == 0 && failed.get_length () == 0) {
-                output.info ("No running services.");
-            } else {
-                output.info ("Stopped %u service(s).".printf (stopped.get_length ()));
+                return;
             }
-
-            return failed.get_length () == 0 ? 0 : (int) ExitCode.ERROR;
+            if (stopped.get_length () == 0 && failed.get_length () == 0) {
+                output.info ("No running services.");
+                return;
+            }
+            output.info ("Stopped %u service(s).".printf (stopped.get_length ()));
         }
 
         private int run_stack (Gee.ArrayList<string> args) {
@@ -457,20 +472,7 @@ namespace Daemonette.Cli {
             }
 
             var services = CliOutput.json_array (list, "services");
-            var running = new Gee.ArrayList<Json.Object> ();
-            if (services != null) {
-                foreach (var node in services.get_elements ()) {
-                    var service = CliOutput.node_object (node);
-                    if (service == null) {
-                        continue;
-                    }
-                    if (CliOutput.json_string (service, "status", "stopped") != "running") {
-                        continue;
-                    }
-                    running.add (service);
-                }
-            }
-
+            var running = collect_running_services (services);
             running.sort ((left, right) => {
                 double left_cpu = service_cpu (left);
                 double right_cpu = service_cpu (right);
@@ -498,6 +500,21 @@ namespace Daemonette.Cli {
             return 0;
         }
 
+        private static Gee.ArrayList<Json.Object> collect_running_services (Json.Array? services) {
+            var running = new Gee.ArrayList<Json.Object> ();
+            if (services == null) {
+                return running;
+            }
+            foreach (var node in services.get_elements ()) {
+                var service = CliOutput.node_object (node);
+                if (service == null || CliOutput.json_string (service, "status", "stopped") != "running") {
+                    continue;
+                }
+                running.add (service);
+            }
+            return running;
+        }
+
         private static double service_cpu (Json.Object service) {
             var runtime = CliOutput.json_object (service, "runtime");
             if (runtime == null) {
@@ -516,20 +533,13 @@ namespace Daemonette.Cli {
          * ----------------------------------------------------------------- */
 
         private int run_add (Gee.ArrayList<string> args) {
-            bool present;
-            string? file = take_option (args, "--file", out present);
-            Json.Object service = new Json.Object ();
-            if (present) {
-                if (file == null) {
-                    return usage_error ("--file requires a path");
-                }
-                var parsed = read_json_file (file);
-                if (parsed == null) {
-                    return (int) ExitCode.INVALID_INPUT;
-                }
-                service = parsed;
+            int file_exit;
+            var service = load_json_file_option (args, out file_exit);
+            if (service == null) {
+                return file_exit;
             }
 
+            var env_assignments = take_all_options (args, "--env");
             apply_service_options (args, service, true);
 
             int unknown = check_unknown_flags (args, "add");
@@ -540,6 +550,7 @@ namespace Daemonette.Cli {
                 return usage_error ("add does not take positional arguments; use flags or --file");
             }
 
+            apply_add_environment (env_assignments, service);
             var params = new Json.Object ();
             params.set_member ("service", Ipc.JsonRpc.object_to_node (service));
             if (options.dry_run) {
@@ -556,18 +567,10 @@ namespace Daemonette.Cli {
         }
 
         private int run_update (Gee.ArrayList<string> args) {
-            bool present;
-            string? file = take_option (args, "--file", out present);
-            Json.Object patch = new Json.Object ();
-            if (present) {
-                if (file == null) {
-                    return usage_error ("--file requires a path");
-                }
-                var parsed = read_json_file (file);
-                if (parsed == null) {
-                    return (int) ExitCode.INVALID_INPUT;
-                }
-                patch = parsed;
+            int file_exit;
+            var patch = load_json_file_option (args, out file_exit);
+            if (patch == null) {
+                return file_exit;
             }
 
             // Consume every option before resolving the positional reference
@@ -605,6 +608,24 @@ namespace Daemonette.Cli {
             }
             output.print_action ("Updated", result);
             return 0;
+        }
+
+        private Json.Object? load_json_file_option (Gee.ArrayList<string> args, out int exit_code) {
+            exit_code = 0;
+            bool present;
+            string? file = take_option (args, "--file", out present);
+            if (!present) {
+                return new Json.Object ();
+            }
+            if (file == null) {
+                exit_code = usage_error ("--file requires a path");
+                return null;
+            }
+            var parsed = read_json_file (file);
+            if (parsed == null) {
+                exit_code = (int) ExitCode.INVALID_INPUT;
+            }
+            return parsed;
         }
 
         private int run_remove (Gee.ArrayList<string> args) {
@@ -682,6 +703,16 @@ namespace Daemonette.Cli {
             return 0;
         }
 
+        private void apply_add_environment (Gee.ArrayList<string> assignments, Json.Object service) {
+            if (assignments.size == 0) {
+                return;
+            }
+            var environment = new Json.Object ();
+            copy_string_members (CliOutput.json_object (service, "environment"), environment);
+            apply_env_assignments (assignments, environment);
+            service.set_member ("environment", Ipc.JsonRpc.object_to_node (environment));
+        }
+
         private void merge_environment (Gee.ArrayList<string> assignments, Json.Object patch,
                                         string service_id) {
             if (assignments.size == 0) {
@@ -691,7 +722,12 @@ namespace Daemonette.Cli {
             // Merge with the live environment so --env only changes what it names.
             var environment = new Json.Object ();
             merge_current_environment (environment, service_id);
+            copy_string_members (CliOutput.json_object (patch, "environment"), environment);
+            apply_env_assignments (assignments, environment);
+            patch.set_member ("environment", Ipc.JsonRpc.object_to_node (environment));
+        }
 
+        private void apply_env_assignments (Gee.ArrayList<string> assignments, Json.Object environment) {
             foreach (var assignment in assignments) {
                 int separator = assignment.index_of ("=");
                 if (separator <= 0) {
@@ -702,8 +738,20 @@ namespace Daemonette.Cli {
                     assignment.substring (0, separator),
                     assignment.substring (separator + 1));
             }
+        }
 
-            patch.set_member ("environment", Ipc.JsonRpc.object_to_node (environment));
+        private static void copy_string_members (Json.Object? source, Json.Object target) {
+            if (source == null) {
+                return;
+            }
+            foreach (var member in source.get_members ()) {
+                var node = source.get_member (member);
+                if (node == null || node.get_node_type () != Json.NodeType.VALUE ||
+                    node.get_value_type () != typeof (string)) {
+                    continue;
+                }
+                target.set_string_member (member, node.get_string ());
+            }
         }
 
         private void merge_current_environment (Json.Object environment, string service_id) {
@@ -740,55 +788,31 @@ namespace Daemonette.Cli {
 
         private static void apply_string_service_options (Gee.ArrayList<string> args,
                                                           Json.Object service, bool allow_id) {
-            bool present;
-            string? value;
-
             if (allow_id) {
-                value = take_option (args, "--id", out present);
-                if (present && value != null) {
-                    service.set_string_member ("id", value);
-                }
+                take_string_member (args, "--id", service, "id");
             }
+            take_string_member (args, "--name", service, "name");
+            take_string_member (args, "--stack", service, "stack");
+            take_string_member (args, "--type", service, "service_type");
+            if (!take_string_member (args, "--dir", service, "working_directory")) {
+                take_string_member (args, "--working-directory", service, "working_directory");
+            }
+            take_string_member (args, "--command", service, "command");
+            take_string_member (args, "--url", service, "url");
+            take_string_member (args, "--container", service, "container_name");
+            take_string_member (args, "--compose-file", service, "compose_file");
+            take_string_member (args, "--compose-service", service, "compose_service");
+        }
 
-            value = take_option (args, "--name", out present);
-            if (present && value != null) {
-                service.set_string_member ("name", value);
+        private static bool take_string_member (Gee.ArrayList<string> args, string option_name,
+                                                Json.Object service, string member) {
+            bool present;
+            string? value = take_option (args, option_name, out present);
+            if (!present || value == null) {
+                return present;
             }
-            value = take_option (args, "--stack", out present);
-            if (present && value != null) {
-                service.set_string_member ("stack", value);
-            }
-            value = take_option (args, "--type", out present);
-            if (present && value != null) {
-                service.set_string_member ("service_type", value);
-            }
-            value = take_option (args, "--dir", out present);
-            if (!present) {
-                value = take_option (args, "--working-directory", out present);
-            }
-            if (present && value != null) {
-                service.set_string_member ("working_directory", value);
-            }
-            value = take_option (args, "--command", out present);
-            if (present && value != null) {
-                service.set_string_member ("command", value);
-            }
-            value = take_option (args, "--url", out present);
-            if (present && value != null) {
-                service.set_string_member ("url", value);
-            }
-            value = take_option (args, "--container", out present);
-            if (present && value != null) {
-                service.set_string_member ("container_name", value);
-            }
-            value = take_option (args, "--compose-file", out present);
-            if (present && value != null) {
-                service.set_string_member ("compose_file", value);
-            }
-            value = take_option (args, "--compose-service", out present);
-            if (present && value != null) {
-                service.set_string_member ("compose_service", value);
-            }
+            service.set_string_member (member, value);
+            return true;
         }
 
         private static void apply_boolean_service_options (Gee.ArrayList<string> args,
@@ -929,26 +953,9 @@ namespace Daemonette.Cli {
             var services = CliOutput.json_array (list, "services");
             var exact_names = new Gee.ArrayList<string> ();
             var folded_names = new Gee.ArrayList<string> ();
-            if (services != null) {
-                foreach (var node in services.get_elements ()) {
-                    var service = CliOutput.node_object (node);
-                    if (service == null) {
-                        continue;
-                    }
-
-                    string id = CliOutput.json_string (service, "id");
-                    string name = CliOutput.json_string (service, "name");
-                    if (id == trimmed) {
-                        return id;
-                    }
-                    if (name == trimmed) {
-                        exact_names.add (id);
-                        continue;
-                    }
-                    if (name.down () == trimmed.down ()) {
-                        folded_names.add (id);
-                    }
-                }
+            string? exact_id = collect_service_matches (services, trimmed, exact_names, folded_names);
+            if (exact_id != null) {
+                return exact_id;
             }
 
             var matches = exact_names.size > 0 ? exact_names : folded_names;
@@ -965,6 +972,34 @@ namespace Daemonette.Cli {
 
             output.print_error (-32010, "Service not found: %s".printf (trimmed), ExitCode.NOT_FOUND);
             exit_code = (int) ExitCode.NOT_FOUND;
+            return null;
+        }
+
+        private static string? collect_service_matches (Json.Array? services, string trimmed,
+                                                        Gee.ArrayList<string> exact_names,
+                                                        Gee.ArrayList<string> folded_names) {
+            if (services == null) {
+                return null;
+            }
+            foreach (var node in services.get_elements ()) {
+                var service = CliOutput.node_object (node);
+                if (service == null) {
+                    continue;
+                }
+
+                string id = CliOutput.json_string (service, "id");
+                if (id == trimmed) {
+                    return id;
+                }
+                string name = CliOutput.json_string (service, "name");
+                if (name == trimmed) {
+                    exact_names.add (id);
+                    continue;
+                }
+                if (name.down () == trimmed.down ()) {
+                    folded_names.add (id);
+                }
+            }
             return null;
         }
 
@@ -1086,26 +1121,31 @@ namespace Daemonette.Cli {
 
         private static string? take_option (Gee.ArrayList<string> args, string name, out bool present) {
             present = false;
+            string prefix = name + "=";
             for (int index = 1; index < args.size; index++) {
                 string argument = args[index];
                 if (argument == name) {
                     present = true;
-                    if (index + 1 >= args.size) {
-                        return null;
-                    }
-                    string value = args[index + 1];
-                    args.remove_at (index + 1);
-                    args.remove_at (index);
-                    return value;
+                    return consume_option_value (args, index);
                 }
-                if (argument.has_prefix (name + "=")) {
+                if (argument.has_prefix (prefix)) {
                     present = true;
-                    string value = argument.substring (name.length + 1);
+                    string value = argument.substring (prefix.length);
                     args.remove_at (index);
                     return value;
                 }
             }
             return null;
+        }
+
+        private static string? consume_option_value (Gee.ArrayList<string> args, int index) {
+            if (index + 1 >= args.size) {
+                return null;
+            }
+            string value = args[index + 1];
+            args.remove_at (index + 1);
+            args.remove_at (index);
+            return value;
         }
 
         private static Gee.ArrayList<string> take_all_options (Gee.ArrayList<string> args, string name) {
