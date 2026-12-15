@@ -256,6 +256,7 @@ the daemon returns at most 200 lines; `limit: 0` returns the whole buffer.
 | -32091 | `CLIENT_TIMEOUT` | Client-side: request timed out |
 | -32092 | `CLIENT_CLOSED` | Client-side: connection closed |
 | -32093 | `CLIENT_PROTOCOL_ERROR` | Client-side: malformed server message |
+| -32094 | `OPERATION_CANCELLED` | Client-side: the user aborted a confirmed action |
 
 Error responses use the standard JSON-RPC shape:
 

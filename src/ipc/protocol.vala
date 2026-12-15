@@ -43,7 +43,8 @@ namespace Daemonette.Ipc {
         CLIENT_NOT_CONNECTED = -32090,
         CLIENT_TIMEOUT = -32091,
         CLIENT_CLOSED = -32092,
-        CLIENT_PROTOCOL_ERROR = -32093
+        CLIENT_PROTOCOL_ERROR = -32093,
+        OPERATION_CANCELLED = -32094
     }
 
     public class Methods : Object {

@@ -84,6 +84,9 @@ namespace Daemonette.Cli {
             }
 
             if (reference != null) {
+                if (stack != null && stack.strip () != "") {
+                    return usage_error ("--stack cannot be combined with a single service");
+                }
                 return run_status_single (reference, watch);
             }
 
@@ -171,7 +174,20 @@ namespace Daemonette.Cli {
                 stdout.flush ();
             });
 
-            return cli.run_until_interrupted ();
+            return run_following (cli);
+        }
+
+        /**
+         * Waits for events until interrupted and reports a lost daemon
+         * connection instead of hanging forever.
+         */
+        private int run_following (CliClient cli) {
+            int exit_code = cli.run_until_interrupted ();
+            if (exit_code == (int) ExitCode.DAEMON_UNAVAILABLE) {
+                output.print_error ((int) Ipc.ErrorCode.CLIENT_CLOSED,
+                    "The daemon connection was lost.", ExitCode.DAEMON_UNAVAILABLE);
+            }
+            return exit_code;
         }
 
         private static string describe_event (string event_name, Json.Object params) {
@@ -423,7 +439,7 @@ namespace Daemonette.Cli {
                 stdout.flush ();
             });
 
-            return cli.run_until_interrupted ();
+            return run_following (cli);
         }
 
         private int run_top (Gee.ArrayList<string> args) {
@@ -613,7 +629,8 @@ namespace Daemonette.Cli {
                 return print_dry_run (Ipc.Methods.SERVICES_REMOVE, params);
             }
             if (!confirm ("Remove service '%s'?".printf (id))) {
-                output.notice ("Aborted.");
+                output.print_error ((int) Ipc.ErrorCode.OPERATION_CANCELLED,
+                    "Aborted.", ExitCode.ERROR);
                 return (int) ExitCode.ERROR;
             }
 
@@ -1005,8 +1022,9 @@ namespace Daemonette.Cli {
                 return true;
             }
 
-            stdout.printf ("%s [y/N] ", prompt);
-            stdout.flush ();
+            // The prompt goes to stderr so --json keeps stdout parseable.
+            stderr.printf ("%s [y/N] ", prompt);
+            stderr.flush ();
             string? line = stdin.read_line ();
             if (line == null) {
                 return false;

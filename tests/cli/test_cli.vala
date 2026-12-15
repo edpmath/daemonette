@@ -208,8 +208,9 @@ namespace Daemonette.Tests {
 
         add_test_service (socket);
         assert_status_snapshot (socket);
-        start_and_check_logs (socket);
+        // update/duplicate require a stopped service.
         update_and_duplicate_with_flags_first (socket);
+        start_and_check_logs (socket);
         stop_all_and_remove (socket);
 
         daemon.destroy ();
@@ -234,6 +235,11 @@ namespace Daemonette.Tests {
         var status = parse_json (result.stdout_text);
         assert_true (status.get_object_member ("daemon").get_string_member ("socket") == socket);
         assert_true (status.get_array_member ("services").get_length () == 1);
+
+        // --stack is meaningless with a single service reference.
+        var stack_single = run_cli ({ "--socket", socket, "status",
+            "srv_cli_test", "--stack", "cli" });
+        assert_exit (stack_single, 2);
     }
 
     private static void start_and_check_logs (string socket) {

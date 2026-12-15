@@ -142,10 +142,17 @@ namespace Daemonette.Cli {
         }
 
         /**
-         * Runs the main loop until SIGINT/SIGTERM. Used by --watch and --follow.
+         * Runs the main loop until SIGINT/SIGTERM or until the daemon
+         * connection drops. Used by --watch and --follow. Returns
+         * DAEMON_UNAVAILABLE when the connection was lost.
          */
         public int run_until_interrupted () {
             var loop = new GLib.MainLoop ();
+            bool daemon_lost = false;
+            ulong disconnect_handler = client.disconnected.connect (() => {
+                daemon_lost = true;
+                loop.quit ();
+            });
             GLib.Unix.signal_add (Posix.Signal.INT, () => {
                 loop.quit ();
                 return GLib.Source.REMOVE;
@@ -155,7 +162,8 @@ namespace Daemonette.Cli {
                 return GLib.Source.REMOVE;
             });
             loop.run ();
-            return (int) ExitCode.INTERRUPTED;
+            client.disconnect (disconnect_handler);
+            return daemon_lost ? (int) ExitCode.DAEMON_UNAVAILABLE : (int) ExitCode.INTERRUPTED;
         }
 
         public void close () {
