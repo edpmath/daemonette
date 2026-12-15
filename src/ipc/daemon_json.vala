@@ -192,6 +192,21 @@ namespace Daemonette.Ipc {
 
         public static void apply_service_config (Json.Object object, ServiceDefinition service,
                                                  bool is_new) throws DaemonError {
+            apply_identity_config (object, service, is_new);
+            apply_process_config (object, service);
+            apply_container_config (object, service);
+            apply_flags_config (object, service);
+
+            if (object.has_member ("environment")) {
+                apply_environment (object, service);
+            }
+            if (object.has_member ("variants")) {
+                apply_variants (object, service);
+            }
+        }
+
+        private static void apply_identity_config (Json.Object object, ServiceDefinition service,
+                                                   bool is_new) throws DaemonError {
             if (object.has_member ("id")) {
                 string id = require_string (object, "id");
                 if (!is_new && service.id != id) {
@@ -199,7 +214,6 @@ namespace Daemonette.Ipc {
                 }
                 service.id = id.strip ();
             }
-
             if (object.has_member ("name")) {
                 service.name = require_string (object, "name");
             }
@@ -209,6 +223,9 @@ namespace Daemonette.Ipc {
             if (object.has_member ("service_type")) {
                 service.service_type = ServiceType.from_string_id (require_string (object, "service_type"));
             }
+        }
+
+        private static void apply_process_config (Json.Object object, ServiceDefinition service) throws DaemonError {
             if (object.has_member ("working_directory")) {
                 service.working_directory = optional_string (object, "working_directory") ?? "";
             }
@@ -218,6 +235,9 @@ namespace Daemonette.Ipc {
             if (object.has_member ("url")) {
                 service.url = optional_string (object, "url") ?? "";
             }
+        }
+
+        private static void apply_container_config (Json.Object object, ServiceDefinition service) throws DaemonError {
             if (object.has_member ("compose_file")) {
                 service.compose_file = optional_string (object, "compose_file") ?? "";
             }
@@ -227,6 +247,9 @@ namespace Daemonette.Ipc {
             if (object.has_member ("container_name")) {
                 service.container_name = optional_string (object, "container_name") ?? "";
             }
+        }
+
+        private static void apply_flags_config (Json.Object object, ServiceDefinition service) throws DaemonError {
             if (object.has_member ("use_shell")) {
                 service.use_shell = optional_bool (object, "use_shell");
             }
@@ -238,12 +261,6 @@ namespace Daemonette.Ipc {
             }
             if (object.has_member ("autostart")) {
                 service.autostart = optional_bool (object, "autostart");
-            }
-            if (object.has_member ("environment")) {
-                apply_environment (object, service);
-            }
-            if (object.has_member ("variants")) {
-                apply_variants (object, service);
             }
         }
 

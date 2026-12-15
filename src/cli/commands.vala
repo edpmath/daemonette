@@ -167,7 +167,7 @@ namespace Daemonette.Cli {
                     var wrapper = new Json.Object ();
                     wrapper.set_string_member ("event", event_name);
                     wrapper.set_member ("payload", Ipc.JsonRpc.object_to_node (event_params));
-                    output.print_json_line (wrapper);
+                    output.print_json (wrapper);
                 } else {
                     output.info (describe_event (event_name, event_params));
                 }

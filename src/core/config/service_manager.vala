@@ -454,63 +454,72 @@ namespace Daemonette {
         private void serialize_single_service (Json.Builder builder, ServiceDefinition s) {
             builder.begin_object ();
 
-            builder.set_member_name ("id");
-            builder.add_string_value (s.id);
-            builder.set_member_name ("name");
-            builder.add_string_value (s.name);
-            builder.set_member_name ("working_directory");
-            builder.add_string_value (s.working_directory);
-            builder.set_member_name ("command");
-            builder.add_string_value (s.command);
-            builder.set_member_name ("url");
-            builder.add_string_value (s.url);
+            add_string_member (builder, "id", s.id);
+            add_string_member (builder, "name", s.name);
+            add_string_member (builder, "working_directory", s.working_directory);
+            add_string_member (builder, "command", s.command);
+            add_string_member (builder, "url", s.url);
             if (s.stack != null && s.stack.strip () != "") {
-                builder.set_member_name ("stack");
-                builder.add_string_value (s.stack.strip ());
+                add_string_member (builder, "stack", s.stack.strip ());
             }
-            builder.set_member_name ("service_type");
-            builder.add_string_value (s.service_type.to_string_id ());
+            add_string_member (builder, "service_type", s.service_type.to_string_id ());
 
+            serialize_container_fields (builder, s);
+            serialize_service_flags (builder, s);
+            serialize_service_environment (builder, s);
+            serialize_service_variants (builder, s);
+
+            builder.end_object ();
+        }
+
+        private static void add_string_member (Json.Builder builder, string name, string value) {
+            builder.set_member_name (name);
+            builder.add_string_value (value);
+        }
+
+        private static void add_boolean_member (Json.Builder builder, string name, bool value) {
+            builder.set_member_name (name);
+            builder.add_boolean_value (value);
+        }
+
+        private static void serialize_container_fields (Json.Builder builder, ServiceDefinition s) {
             if (s.compose_file != null && s.compose_file.strip () != "") {
-                builder.set_member_name ("compose_file");
-                builder.add_string_value (s.compose_file.strip ());
+                add_string_member (builder, "compose_file", s.compose_file.strip ());
             }
             if (s.compose_service != null && s.compose_service.strip () != "") {
-                builder.set_member_name ("compose_service");
-                builder.add_string_value (s.compose_service.strip ());
+                add_string_member (builder, "compose_service", s.compose_service.strip ());
             }
             if (s.container_name != null && s.container_name.strip () != "") {
-                builder.set_member_name ("container_name");
-                builder.add_string_value (s.container_name.strip ());
+                add_string_member (builder, "container_name", s.container_name.strip ());
             }
-            builder.set_member_name ("use_shell");
-            builder.add_boolean_value (s.use_shell);
-            builder.set_member_name ("load_dotenv");
-            builder.add_boolean_value (s.load_dotenv);
-            builder.set_member_name ("auto_restart");
-            builder.add_boolean_value (s.auto_restart);
-            builder.set_member_name ("autostart");
-            builder.add_boolean_value (s.autostart);
+        }
 
+        private static void serialize_service_flags (Json.Builder builder, ServiceDefinition s) {
+            add_boolean_member (builder, "use_shell", s.use_shell);
+            add_boolean_member (builder, "load_dotenv", s.load_dotenv);
+            add_boolean_member (builder, "auto_restart", s.auto_restart);
+            add_boolean_member (builder, "autostart", s.autostart);
+        }
+
+        private static void serialize_service_environment (Json.Builder builder, ServiceDefinition s) {
             builder.set_member_name ("environment");
             builder.begin_object ();
             foreach (var entry in s.environment.entries) {
-                builder.set_member_name (entry.key);
-                builder.add_string_value (entry.value);
+                add_string_member (builder, entry.key, entry.value);
             }
             builder.end_object ();
+        }
 
+        private static void serialize_service_variants (Json.Builder builder, ServiceDefinition s) {
             builder.set_member_name ("variants");
             builder.begin_array ();
             foreach (var v in s.variants) {
                 serialize_single_variant (builder, v);
             }
             builder.end_array ();
-
-            builder.end_object ();
         }
 
-        private void serialize_single_variant (Json.Builder builder, ServiceVariant v) {
+        private static void serialize_single_variant (Json.Builder builder, ServiceVariant v) {
             builder.begin_object ();
             builder.set_member_name ("id");
             builder.add_string_value (v.id);

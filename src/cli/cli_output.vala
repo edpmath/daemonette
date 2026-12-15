@@ -35,10 +35,6 @@ namespace Daemonette.Cli {
             stdout.printf ("%s\n", Ipc.JsonRpc.serialize (Ipc.JsonRpc.object_to_node (object)));
         }
 
-        public void print_json_line (Json.Object object) {
-            print_json (object);
-        }
-
         public void print_error (int code, string message, ExitCode exit_code) {
             if (json_output) {
                 var error = new Json.Object ();
@@ -71,14 +67,6 @@ namespace Daemonette.Cli {
                 return;
             }
             stdout.printf ("%s\n", message);
-        }
-
-        public void clear_screen () {
-            if (!is_tty || json_output) {
-                return;
-            }
-            stdout.printf ("\x1b[2J\x1b[H");
-            stdout.flush ();
         }
 
         /* -----------------------------------------------------------------
@@ -209,72 +197,71 @@ namespace Daemonette.Cli {
                 return;
             }
 
-            int id_width = 2;
-            int name_width = 4;
-            int stack_width = 5;
-            int status_width = 6;
-            int pid_width = 3;
-            int cpu_width = 4;
-            int memory_width = 4;
-            int uptime_width = 6;
+            int[] widths = measure_columns (services);
+            stdout.printf ("%s\n", styled (BOLD, columns_header (widths)));
 
             foreach (var node in services.get_elements ()) {
                 var service = node_object (node);
                 if (service == null) {
                     continue;
                 }
+                print_service_row (service, widths);
+            }
+        }
 
-                id_width = int_max (id_width, truncate (json_string (service, "id", ""), 28).length);
-                name_width = int_max (name_width, truncate (json_string (service, "name", ""), 28).length);
-                stack_width = int_max (stack_width, truncate (json_string (service, "stack", ""), 16).length);
+        /**
+         * Column widths in order: id, name, stack, status, pid, cpu, memory,
+         * uptime.
+         */
+        private static int[] measure_columns (Json.Array services) {
+            int[] widths = { 2, 4, 5, 6, 3, 4, 4, 6 };
+            foreach (var node in services.get_elements ()) {
+                var service = node_object (node);
+                if (service == null) {
+                    continue;
+                }
+
+                widths[0] = int_max (widths[0], truncate (json_string (service, "id", ""), 28).length);
+                widths[1] = int_max (widths[1], truncate (json_string (service, "name", ""), 28).length);
+                widths[2] = int_max (widths[2], truncate (json_string (service, "stack", ""), 16).length);
 
                 var runtime = json_object (service, "runtime");
                 if (runtime == null) {
                     continue;
                 }
-                pid_width = int_max (pid_width, runtime_value (runtime, "pid").length);
-                cpu_width = int_max (cpu_width, runtime_value (runtime, "cpu_percent").length);
-                memory_width = int_max (memory_width, runtime_value (runtime, "memory_rss_bytes").length);
-                uptime_width = int_max (uptime_width, runtime_value (runtime, "uptime_seconds").length);
+                widths[4] = int_max (widths[4], runtime_value (runtime, "pid").length);
+                widths[5] = int_max (widths[5], runtime_value (runtime, "cpu_percent").length);
+                widths[6] = int_max (widths[6], runtime_value (runtime, "memory_rss_bytes").length);
+                widths[7] = int_max (widths[7], runtime_value (runtime, "uptime_seconds").length);
             }
-
-            string header = join_columns ({
-                pad ("ID", id_width),
-                pad ("NAME", name_width),
-                pad ("STACK", stack_width),
-                pad ("STATUS", status_width),
-                pad_right ("PID", pid_width),
-                pad_right ("CPU", cpu_width),
-                pad_right ("MEM", memory_width),
-                pad_right ("UPTIME", uptime_width)
-            });
-
-            stdout.printf ("%s\n", styled (BOLD, header));
-
-            foreach (var node in services.get_elements ()) {
-                var service = node_object (node);
-                if (service == null) {
-                    continue;
-                }
-                print_service_row (service, id_width, name_width, stack_width,
-                    status_width, pid_width, cpu_width, memory_width, uptime_width);
-            }
+            return widths;
         }
 
-        private void print_service_row (Json.Object service, int id_width, int name_width,
-                                        int stack_width, int status_width, int pid_width,
-                                        int cpu_width, int memory_width, int uptime_width) {
-            string id = pad (truncate (json_string (service, "id", ""), 28), id_width);
-            string name = pad (truncate (json_string (service, "name", ""), 28), name_width);
-            string stack = pad (truncate (json_string (service, "stack", ""), 16), stack_width);
+        private static string columns_header (int[] widths) {
+            return join_columns ({
+                pad ("ID", widths[0]),
+                pad ("NAME", widths[1]),
+                pad ("STACK", widths[2]),
+                pad ("STATUS", widths[3]),
+                pad_right ("PID", widths[4]),
+                pad_right ("CPU", widths[5]),
+                pad_right ("MEM", widths[6]),
+                pad_right ("UPTIME", widths[7])
+            });
+        }
+
+        private void print_service_row (Json.Object service, int[] widths) {
+            string id = pad (truncate (json_string (service, "id", ""), 28), widths[0]);
+            string name = pad (truncate (json_string (service, "name", ""), 28), widths[1]);
+            string stack = pad (truncate (json_string (service, "stack", ""), 16), widths[2]);
             string status_raw = json_string (service, "status", "stopped");
-            string status = pad (status_raw, status_width);
+            string status = pad (status_raw, widths[3]);
 
             var runtime = json_object (service, "runtime");
-            string pid = runtime != null ? pad_right (runtime_value (runtime, "pid"), pid_width) : pad_right ("-", pid_width);
-            string cpu = runtime != null ? pad_right (runtime_value (runtime, "cpu_percent"), cpu_width) : pad_right ("-", cpu_width);
-            string memory = runtime != null ? pad_right (runtime_value (runtime, "memory_rss_bytes"), memory_width) : pad_right ("-", memory_width);
-            string uptime = runtime != null ? pad_right (runtime_value (runtime, "uptime_seconds"), uptime_width) : pad_right ("-", uptime_width);
+            string pid = pad_right (runtime != null ? runtime_value (runtime, "pid") : "-", widths[4]);
+            string cpu = pad_right (runtime != null ? runtime_value (runtime, "cpu_percent") : "-", widths[5]);
+            string memory = pad_right (runtime != null ? runtime_value (runtime, "memory_rss_bytes") : "-", widths[6]);
+            string uptime = pad_right (runtime != null ? runtime_value (runtime, "uptime_seconds") : "-", widths[7]);
 
             if (color_enabled) {
                 status = colorize_status (status_raw, status);
@@ -337,7 +324,7 @@ namespace Daemonette.Cli {
                 event.set_string_member ("timestamp", json_string (line, "timestamp", ""));
                 event.set_string_member ("text", json_string (line, "text", ""));
                 event.set_boolean_member ("is_stderr", json_bool (line, "is_stderr", false));
-                print_json_line (event);
+                print_json (event);
                 return;
             }
 
@@ -357,7 +344,7 @@ namespace Daemonette.Cli {
                 event.set_string_member ("timestamp", timestamp);
                 event.set_string_member ("text", text);
                 event.set_boolean_member ("is_stderr", is_stderr);
-                print_json_line (event);
+                print_json (event);
                 return;
             }
 

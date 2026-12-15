@@ -332,54 +332,82 @@ namespace Daemonette.Daemon {
             connection.reply (request, result);
         }
 
+        /**
+         * Validated payload of one config.set request. services is null when
+         * the request only changes settings.
+         */
+        private class ConfigSetPlan : Object {
+            public AppSettings settings = new AppSettings ();
+            public Gee.ArrayList<ServiceDefinition>? services = null;
+        }
+
         private void handle_config_set (Ipc.IpcConnection connection, Ipc.RpcRequest request) throws Ipc.DaemonError {
-            if (request.params == null) {
-                throw new Ipc.DaemonError.INVALID_PARAMS ("config.set requires settings or services");
-            }
-
-            bool has_settings = request.params.has_member ("settings");
-            bool has_services = request.params.has_member ("services");
-            if (!has_settings && !has_services) {
-                throw new Ipc.DaemonError.INVALID_PARAMS ("config.set requires settings or services");
-            }
-
-            var candidate_settings = new AppSettings ();
-            candidate_settings.copy_from (controller.service_manager.settings);
-            if (has_settings) {
-                Ipc.DaemonJson.apply_settings (require_object_param (request.params, "settings"), candidate_settings);
-            }
-
-            var candidate_services = new Gee.ArrayList<ServiceDefinition> ();
-            if (has_services) {
-                candidate_services = parse_service_array (require_array_param (request.params, "services"));
-                foreach (var service in controller.service_manager.services) {
-                    if (controller.process_runner.is_running (service.id)) {
-                        throw new Ipc.DaemonError.SERVICE_ALREADY_RUNNING (
-                            "Stop all services before replacing the configuration");
-                    }
-                }
-            }
-
-            var previous_settings = new AppSettings ();
-            previous_settings.copy_from (controller.service_manager.settings);
-            controller.service_manager.settings.copy_from (candidate_settings);
-
-            if (has_services) {
-                if (!controller.service_manager.replace_services (candidate_services)) {
-                    controller.service_manager.settings.copy_from (previous_settings);
-                    throw new Ipc.DaemonError.CONFIG_SAVE_FAILED ("Could not save the service configuration");
-                }
-            } else if (!controller.service_manager.save_to_json ()) {
-                controller.service_manager.settings.copy_from (previous_settings);
-                throw new Ipc.DaemonError.CONFIG_SAVE_FAILED ("Could not save the service configuration");
-            }
-
-            controller.apply_container_runtime_settings ();
+            var plan = parse_config_set (request.params);
+            apply_config_set (plan);
 
             var result = new Json.Object ();
             result.set_member ("settings", Ipc.DaemonJson.object_node (
                 Ipc.DaemonJson.settings_object (controller.service_manager.settings)));
             connection.reply (request, result);
+        }
+
+        private ConfigSetPlan parse_config_set (Json.Object? params) throws Ipc.DaemonError {
+            if (params == null) {
+                throw new Ipc.DaemonError.INVALID_PARAMS ("config.set requires settings or services");
+            }
+
+            bool has_settings = params.has_member ("settings");
+            bool has_services = params.has_member ("services");
+            if (!has_settings && !has_services) {
+                throw new Ipc.DaemonError.INVALID_PARAMS ("config.set requires settings or services");
+            }
+
+            var plan = new ConfigSetPlan ();
+            plan.settings.copy_from (controller.service_manager.settings);
+            if (has_settings) {
+                Ipc.DaemonJson.apply_settings (require_object_param (params, "settings"), plan.settings);
+            }
+
+            if (has_services) {
+                plan.services = parse_service_array (require_array_param (params, "services"));
+                require_all_services_stopped ();
+            }
+            return plan;
+        }
+
+        private void require_all_services_stopped () throws Ipc.DaemonError {
+            foreach (var service in controller.service_manager.services) {
+                if (!controller.process_runner.is_running (service.id)) {
+                    continue;
+                }
+                throw new Ipc.DaemonError.SERVICE_ALREADY_RUNNING (
+                    "Stop all services before replacing the configuration");
+            }
+        }
+
+        /**
+         * Applies a validated plan and restores the previous settings when the
+         * configuration cannot be persisted.
+         */
+        private void apply_config_set (ConfigSetPlan plan) throws Ipc.DaemonError {
+            var previous_settings = new AppSettings ();
+            previous_settings.copy_from (controller.service_manager.settings);
+            controller.service_manager.settings.copy_from (plan.settings);
+
+            bool saved;
+            var services = plan.services;
+            if (services != null) {
+                saved = controller.service_manager.replace_services (services);
+            } else {
+                saved = controller.service_manager.save_to_json ();
+            }
+
+            if (!saved) {
+                controller.service_manager.settings.copy_from (previous_settings);
+                throw new Ipc.DaemonError.CONFIG_SAVE_FAILED ("Could not save the service configuration");
+            }
+
+            controller.apply_container_runtime_settings ();
         }
 
         private Gee.ArrayList<ServiceDefinition> parse_service_array (Json.Array array) throws Ipc.DaemonError {

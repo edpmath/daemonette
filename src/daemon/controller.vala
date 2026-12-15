@@ -74,9 +74,8 @@ namespace Daemonette.Daemon {
 
             server.server_version = version;
             server.handler = new DaemonHandler (this);
-            if (!server.start ()) {
-                throw new Ipc.DaemonError.INTERNAL_ERROR ("Could not start the control socket server");
-            }
+            // start () either binds the socket or throws.
+            server.start ();
 
             running = true;
             if (autostart_services) {
@@ -123,47 +122,32 @@ namespace Daemonette.Daemon {
             status.set_boolean_member ("shutting_down", shutting_down);
             status.set_boolean_member ("autostart_enabled", autostart_services);
             status.set_int_member ("stacks", service_manager.get_stacks ().size);
-
-            var counts = new Json.Object ();
-            int running_count = 0;
-            int starting_count = 0;
-            int stopping_count = 0;
-            int failed_count = 0;
-            int stopped_count = 0;
-
-            foreach (var service in service_manager.services) {
-                switch (service.status) {
-                    case ServiceStatus.RUNNING:
-                        running_count++;
-                        break;
-                    case ServiceStatus.STARTING:
-                        starting_count++;
-                        break;
-                    case ServiceStatus.STOPPING:
-                        stopping_count++;
-                        break;
-                    case ServiceStatus.FAILED:
-                        failed_count++;
-                        break;
-                    case ServiceStatus.STOPPED:
-                    default:
-                        stopped_count++;
-                        break;
-                }
-            }
-
-            counts.set_int_member ("total", service_manager.services.size);
-            counts.set_int_member ("running", running_count);
-            counts.set_int_member ("starting", starting_count);
-            counts.set_int_member ("stopping", stopping_count);
-            counts.set_int_member ("failed", failed_count);
-            counts.set_int_member ("stopped", stopped_count);
-            status.set_member ("services", Ipc.DaemonJson.object_node (counts));
+            add_service_counts (status);
 
             if (reason != null) {
                 status.set_string_member ("reason", reason);
             }
             return status;
+        }
+
+        /**
+         * Adds the per-status service counters. ServiceStatus.to_string_id()
+         * yields exactly the keys the JSON contract documents.
+         */
+        private void add_service_counts (Json.Object status) {
+            var counts = new Json.Object ();
+            counts.set_int_member ("total", service_manager.services.size);
+
+            var by_status = new Gee.HashMap<string, int> ();
+            foreach (var service in service_manager.services) {
+                string key = service.status.to_string_id ();
+                by_status.set (key, by_status.get (key) + 1);
+            }
+
+            foreach (var entry in by_status.entries) {
+                counts.set_int_member (entry.key, entry.value);
+            }
+            status.set_member ("services", Ipc.DaemonJson.object_node (counts));
         }
 
         public void publish_daemon_event (string reason) {
