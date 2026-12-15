@@ -1,5 +1,5 @@
 project('daemonette', ['c', 'vala'],
-  version : '1.4.3',
+  version : '1.5.0',
   default_options : ['warning_level=3'])
 
 gui_enabled = not get_option('gui').disabled()

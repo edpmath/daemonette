@@ -115,6 +115,8 @@ xvfb-run -a meson test -C %{_vpath_builddir} --print-errorlogs
 %{_datadir}/icons/hicolor/*/apps/daemonette.png
 
 %changelog
+* Mon Dec 14 2026 Elias Peraza <edp.matheus@gmail.com> - 1.5.0-1
+- Release 1.5.0
 * Tue Nov 17 2026 Elias Peraza <edp.matheus@gmail.com> - 1.4.3-1
 - Release 1.4.3
 * Mon Nov 16 2026 Elias Peraza <edp.matheus@gmail.com> - 1.4.2-1
