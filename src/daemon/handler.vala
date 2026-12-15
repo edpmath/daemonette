@@ -268,6 +268,10 @@ namespace Daemonette.Daemon {
             if (service == null) {
                 throw new Ipc.DaemonError.SERVICE_NOT_FOUND ("Service not found: " + service_id);
             }
+            if (controller.process_runner.is_running (service.id)) {
+                throw new Ipc.DaemonError.SERVICE_ALREADY_RUNNING (
+                    "Stop the service before updating it: " + service.id);
+            }
 
             // Parse into a copy first so a malformed patch cannot leave the
             // live ServiceDefinition half-updated. clone_as_is () keeps the

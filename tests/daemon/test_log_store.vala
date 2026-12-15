@@ -9,6 +9,23 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/daemon/log_store/persist_and_reload", test_persist_and_reload);
         GLib.Test.add_func ("/daemon/log_store/clear", test_clear);
         GLib.Test.add_func ("/daemon/log_store/rotation", test_rotation);
+        GLib.Test.add_func ("/daemon/log_store/close_service_flushes_pending", test_close_service_flushes_pending);
+    }
+
+    private void test_close_service_flushes_pending () {
+        string tmp_dir = TestUtils.make_test_directory ("daemonette_test_log_close_XXXXXX");
+        var store = new Daemonette.Daemon.LogStore (tmp_dir);
+        var service = new ServiceDefinition ("srv_close", "Close", "/tmp", "true", "", "stack");
+
+        // append() buffers for up to 200 ms; close_service() must persist it.
+        store.append (service.id, service.stack, "pending line", false,
+            new GLib.DateTime.now_local ());
+        store.close_service (service.id);
+
+        assert_true (read_file (store.path_for (service.id, service.stack)).contains ("pending line"));
+
+        store.close ();
+        TestUtils.remove_test_directory_and_contents (tmp_dir);
     }
 
     private static string read_file (string path) {

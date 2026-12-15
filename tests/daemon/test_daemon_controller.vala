@@ -610,6 +610,18 @@ namespace Daemonette.Tests {
         expect_rpc_error (client, Ipc.Methods.SERVICES_START, service_id_params ("srv_crud_a"),
             -32012);
 
+        // Editing a running service is rejected: the process keeps the old config.
+        var running_patch = new Json.Object ();
+        running_patch.set_string_member ("id", "srv_crud_a");
+        running_patch.set_string_member ("name", "Should Not Apply");
+        var running_update_params = new Json.Object ();
+        running_update_params.set_member ("service",
+            Daemonette.Ipc.DaemonJson.object_node (running_patch));
+        expect_rpc_error (client, Ipc.Methods.SERVICES_UPDATE, running_update_params,
+            -32012);
+        fetched = get_service (client, "srv_crud_a");
+        assert_true (fetched != null && fetched.get_string_member ("name") == "Crud A Updated");
+
         daemon_call (client, Ipc.Methods.SERVICES_STOP, service_id_params ("srv_crud_a"));
         assert_true (wait_for_condition (() => {
             return harness.process_runner.get_pid ("srv_crud_a") == 0;
@@ -643,17 +655,6 @@ namespace Daemonette.Tests {
         service_object.set_array_member ("variants", variants);
         assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_ADD, add_params));
 
-        var start_params = service_id_params ("srv_variant");
-        start_params.set_string_member ("variant_id", "var_keep");
-        assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_START, start_params));
-
-        var service = get_service (client, "srv_variant");
-        assert_nonnull (service);
-        if (service == null) {
-            GLib.error ("services.get returned no service");
-        }
-        assert_true (service.get_string_member ("active_variant_id") == "var_keep");
-
         // Updating unrelated fields must not regenerate ids (A-1 regression).
         var patch = new Json.Object ();
         patch.set_string_member ("id", "srv_variant");
@@ -662,7 +663,7 @@ namespace Daemonette.Tests {
         update_params.set_member ("service", Daemonette.Ipc.DaemonJson.object_node (patch));
         assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_UPDATE, update_params));
 
-        service = get_service (client, "srv_variant");
+        var service = get_service (client, "srv_variant");
         assert_nonnull (service);
         if (service == null) {
             GLib.error ("services.get returned no service");
@@ -672,17 +673,19 @@ namespace Daemonette.Tests {
         assert_true (config.get_array_member ("variants").get_length () == 1);
         assert_true (config.get_array_member ("variants")
             .get_object_element (0).get_string_member ("id") == "var_keep");
+
+        // Starting by variant id must still resolve after the update.
+        var start_params = service_id_params ("srv_variant");
+        start_params.set_string_member ("variant_id", "var_keep");
+        assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_START, start_params));
+
+        service = get_service (client, "srv_variant");
+        assert_nonnull (service);
+        if (service == null) {
+            GLib.error ("services.get returned no service");
+        }
         assert_true (service.get_string_member ("active_variant_id") == "var_keep");
 
-        daemon_call (client, Ipc.Methods.SERVICES_STOP, service_id_params ("srv_variant"));
-        assert_true (wait_for_condition (() => {
-            return harness.process_runner.get_pid ("srv_variant") == 0;
-        }, 8000));
-
-        // Restarting by the active variant id must still resolve.
-        var restart_params = service_id_params ("srv_variant");
-        restart_params.set_string_member ("variant_id", "var_keep");
-        assert_nonnull (daemon_call (client, Ipc.Methods.SERVICES_RESTART, restart_params));
         daemon_call (client, Ipc.Methods.SERVICES_STOP, service_id_params ("srv_variant"));
         assert_true (wait_for_condition (() => {
             return harness.process_runner.get_pid ("srv_variant") == 0;

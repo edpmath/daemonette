@@ -108,7 +108,10 @@ namespace Daemonette.Daemon {
             if (writer == null) {
                 return;
             }
-            writer.discard ();
+            // Persist buffered lines before closing: removing a service must
+            // not silently drop the last <200 ms of its output.
+            writer.flush ();
+            writer.close ();
             writers.unset (service_id);
         }
 
