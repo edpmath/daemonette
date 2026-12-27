@@ -17,6 +17,8 @@ namespace Daemonette {
         public signal void service_updated (ServiceDefinition service);
         public signal void service_removed (string service_id);
         public signal void status_changed (string service_id, ServiceStatus status);
+        public signal void service_failed (string service_id);
+        public signal void service_recovered (string service_id);
         public signal void metrics_updated ();
         public signal void output_received (string service_id, string line, bool is_stderr);
         public signal void action_failed (string message);
@@ -263,6 +265,12 @@ namespace Daemonette {
             }
             if (previous_status != service.status) {
                 status_changed (id, service.status);
+                if (service.status == ServiceStatus.FAILED) {
+                    service_failed (id);
+                } else if (previous_status == ServiceStatus.FAILED &&
+                           service.status == ServiceStatus.RUNNING) {
+                    service_recovered (id);
+                }
             }
             service_updated (service);
         }
@@ -617,6 +625,16 @@ namespace Daemonette {
             language.set_string_member ("language", mode);
             var params = new Json.Object ();
             params.set_member ("settings", Ipc.JsonRpc.object_to_node (language));
+            send_action (Ipc.Methods.CONFIG_SET, params);
+        }
+
+        public void set_notifications (bool enabled) {
+            settings.enable_notifications = enabled;
+
+            var notifications = new Json.Object ();
+            notifications.set_boolean_member ("enable_notifications", enabled);
+            var params = new Json.Object ();
+            params.set_member ("settings", Ipc.JsonRpc.object_to_node (notifications));
             send_action (Ipc.Methods.CONFIG_SET, params);
         }
 

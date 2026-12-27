@@ -50,6 +50,12 @@
   </screenshots>
 
   <releases>
+    <release version="1.5.1" date="2026-12-26">
+      <description>
+        <p>Release of Daemonette 1.5.1.</p>
+        <p xml:lang="es">Lanzamiento de Daemonette 1.5.1.</p>
+      </description>
+    </release>
     <release version="1.5.0" date="2026-12-14">
       <description>
         <p>Release of Daemonette 1.5.0.</p>

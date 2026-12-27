@@ -12,6 +12,7 @@ namespace Daemonette.Tests {
         GLib.Test.add_func ("/gui/daemon_bridge/service_event_remove", test_service_event_remove);
         GLib.Test.add_func ("/gui/daemon_bridge/log_events", test_log_events);
         GLib.Test.add_func ("/gui/daemon_bridge/runtime_and_docker", test_runtime_and_docker);
+        GLib.Test.add_func ("/gui/daemon_bridge/service_failed_recovered", test_service_failed_recovered);
         GLib.Test.add_func ("/gui/daemon_bridge/actions_without_daemon", test_actions_without_daemon);
     }
 
@@ -161,6 +162,35 @@ namespace Daemonette.Tests {
         assert_true (ingested.docker_containers.size == 1);
         assert_true (ingested.docker_containers[0].name == "web");
         assert_true (ingested.docker_containers[0].health == "healthy");
+    }
+
+    private void test_service_failed_recovered () {
+        var bridge = make_bridge ();
+        var service = new ServiceDefinition ("srv_fail", "Fail", "/tmp", "sleep 1");
+        service.status = ServiceStatus.RUNNING;
+        bridge.ingest_snapshot (snapshot_for (service), false);
+
+        bool failed_seen = false;
+        bool recovered_seen = false;
+        bridge.service_failed.connect ((id) => {
+            if (id == "srv_fail") {
+                failed_seen = true;
+            }
+        });
+        bridge.service_recovered.connect ((id) => {
+            if (id == "srv_fail") {
+                recovered_seen = true;
+            }
+        });
+
+        service.status = ServiceStatus.FAILED;
+        bridge.ingest_snapshot (snapshot_for (service), true);
+        assert_true (failed_seen);
+        assert_false (recovered_seen);
+
+        service.status = ServiceStatus.RUNNING;
+        bridge.ingest_snapshot (snapshot_for (service), true);
+        assert_true (recovered_seen);
     }
 
     private void test_actions_without_daemon () {

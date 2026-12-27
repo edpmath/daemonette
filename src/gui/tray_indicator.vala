@@ -40,6 +40,8 @@ namespace Daemonette {
             bridge.services_reloaded.connect (() => schedule_menu_update ());
             bridge.status_changed.connect ((id, st) => schedule_menu_update ());
             bridge.metrics_updated.connect (() => update_metrics_labels ());
+            bridge.service_failed.connect ((id) => notify_service_failed (id));
+            bridge.service_recovered.connect ((id) => notify_service_recovered (id));
 
             // React immediately to language switching
             I18n.get_instance ().language_changed.connect (() => schedule_menu_update ());
@@ -293,6 +295,13 @@ namespace Daemonette {
                 request_open_logs (null);
             });
             menu.append (logs_item);
+
+            var notifications_item = new Gtk.CheckMenuItem.with_label (tr ("🔔 Enable notifications"));
+            notifications_item.set_active (bridge.settings.enable_notifications);
+            notifications_item.toggled.connect (() => {
+                bridge.set_notifications (notifications_item.get_active ());
+            });
+            menu.append (notifications_item);
         }
 
         private Gtk.MenuItem build_autostart_item () {
@@ -677,6 +686,39 @@ namespace Daemonette {
                     entry.value.label = "%s %s%s %s".printf (status_bullet, type_icon, s.name, extra_info);
                 }
             }
+        }
+
+        private void notify_service_failed (string service_id) {
+            if (!bridge.settings.enable_notifications) {
+                return;
+            }
+            var service = bridge.get_service (service_id);
+            string name = service != null ? service.name : service_id;
+            show_desktop_notification (
+                tr ("Service failed: %s").printf (name),
+                tr ("Check the logs for details."));
+        }
+
+        private void notify_service_recovered (string service_id) {
+            if (!bridge.settings.enable_notifications) {
+                return;
+            }
+            var service = bridge.get_service (service_id);
+            string name = service != null ? service.name : service_id;
+            show_desktop_notification (
+                tr ("Service recovered: %s").printf (name),
+                tr ("The service is running again."));
+        }
+
+        private void show_desktop_notification (string title, string body) {
+            var app = GLib.Application.get_default ();
+            if (app == null) {
+                return;
+            }
+            var notification = new GLib.Notification (title);
+            notification.set_body (body);
+            notification.set_icon (new GLib.ThemedIcon ("dialog-warning"));
+            app.send_notification (null, notification);
         }
 
         private string format_bytes (uint64 bytes) {

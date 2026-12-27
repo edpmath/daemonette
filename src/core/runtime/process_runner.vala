@@ -695,7 +695,6 @@ namespace Daemonette {
             }
 
             service.status = ServiceStatus.FAILED;
-            notify_crash (service, tr ("Process exited with code %d").printf (exit_code));
             service_crashed (service, exit_code, term_sig);
 
             if (service.auto_restart) {
@@ -713,19 +712,6 @@ namespace Daemonette {
                 return GLib.Source.REMOVE;
             });
             restart_timeouts.set (service.id, timeout_id);
-        }
-
-        private void notify_crash (ServiceDefinition service, string reason) {
-            if (!service_manager.settings.enable_notifications) return;
-
-            var app = GLib.Application.get_default ();
-            if (app != null) {
-                var notif = new GLib.Notification ("Daemonette");
-                notif.set_title (tr ("Service Crashed: %s").printf (service.name));
-                notif.set_body (reason);
-                notif.set_icon (new GLib.ThemedIcon ("dialog-warning"));
-                app.send_notification ("crash_" + service.id, notif);
-            }
         }
 
         /* -------------------------------------------------------------
@@ -892,7 +878,6 @@ namespace Daemonette {
                 bool crashed = (cur_status == ServiceStatus.FAILED);
                 service_exited (service.id, crashed ? -1 : 0, 0, crashed);
                 if (crashed) {
-                    notify_crash (service, tr ("Container stopped or failed"));
                     service_crashed (service, -1, 0);
                     if (service.auto_restart) {
                         schedule_crash_auto_restart (service);
