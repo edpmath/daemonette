@@ -114,7 +114,7 @@ namespace Daemonette.Ipc {
 
             var socket_client = new GLib.SocketClient ();
             socket_client.set_family (GLib.SocketFamily.UNIX);
-            socket_client.set_timeout (5);
+            socket_client.set_timeout (0);
 
             connect_cancellable = new GLib.Cancellable ();
             GLib.SocketConnection socket;
